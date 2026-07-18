@@ -45,7 +45,7 @@ brews:
       owner: krmaynard
       name: homebrew-tap
     homepage: "https://github.com/krmaynard/roblox-pp-cli"
-    description: "Combined CLI for multiple API services"
+    description: "Investigate Roblox's fragmented public web data from one agent-friendly CLI."
     install: |
       bin.install "roblox-pp-cli"
       bin.install "roblox-pp-mcp"

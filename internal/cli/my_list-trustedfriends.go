@@ -17,16 +17,15 @@ func newMyListTrustedfriendsCmd(flags *rootFlags) *cobra.Command {
 		Use:         "list-trustedfriends",
 		Short:       "Get the number of trusted friends a user has",
 		Example:     "  roblox-pp-cli my list-trustedfriends",
-		Annotations: map[string]string{"pp:endpoint": "my.list-trustedfriends", "pp:method": "GET", "pp:path": "https://friends.roblox.com/v1/my/trusted-friends/count", "mcp:read-only": "true"},
+		Annotations: map[string]string{"pp:endpoint": "my.list-trustedfriends", "pp:method": "GET", "pp:path": "https://friends.roblox.com/v1/my/trusted-friends/count", "mcp:read-only": "true", "pp:requires-tier": "browser-session"},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			path := "https://friends.roblox.com/v1/my/trusted-friends/count"
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://friends.roblox.com/v1/my/trusted-friends/count"
 			params := map[string]string{}
-			data, prov, err := resolveReadWithStrategy(cmd.Context(), c, flags, "auto", "my", false, path, params, nil, cmd.ErrOrStderr())
+			data, prov, err := resolveReadWithStrategyAndResponsePath(cmd.Context(), c, flags, "auto", "my", false, path, params, nil, "", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -71,7 +70,7 @@ func newMyListTrustedfriendsCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 

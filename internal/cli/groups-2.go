@@ -12,7 +12,7 @@ func newGroups2Cmd(flags *rootFlags) *cobra.Command {
 		Use:         "groups-2",
 		Short:       "List, get, create, and update groups 2",
 		Hidden:      true,
-		Annotations: map[string]string{"mcp:read-only": "true"},
+		Annotations: map[string]string{"mcp:read-only": "true", "pp:typed-exit-codes": "0,2"},
 		RunE:        parentNoSubcommandRunE(flags),
 	}
 

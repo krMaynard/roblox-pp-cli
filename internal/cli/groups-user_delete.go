@@ -19,12 +19,11 @@ func newGroupsUserDeleteCmd(flags *rootFlags) *cobra.Command {
 		Example:     "  roblox-pp-cli groups-user delete",
 		Annotations: map[string]string{"pp:endpoint": "groups-user.delete", "pp:method": "DELETE", "pp:path": "https://groups.roblox.com/v1/user/groups/primary"},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			path := "https://groups.roblox.com/v1/user/groups/primary"
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://groups.roblox.com/v1/user/groups/primary"
 			params := map[string]string{}
 			data, statusCode, err := c.DeleteWithParams(cmd.Context(), path, params)
 			if err != nil {
@@ -90,6 +89,9 @@ func newGroupsUserDeleteCmd(flags *rootFlags) *cobra.Command {
 					"status":   statusCode,
 					"success":  statusCode >= 200 && statusCode < 300 && (partialFailure == nil || flags.allowPartialFailure),
 				}
+				if flags.agent {
+					envelope["meta"] = map[string]any{"source": "live"}
+				}
 				if partialFailure != nil {
 					envelope["partial_failure"] = partialFailure
 				}
@@ -128,7 +130,11 @@ func newGroupsUserDeleteCmd(flags *rootFlags) *cobra.Command {
 				if len(filtered) > 0 {
 					var parsed any
 					if err := json.Unmarshal(filtered, &parsed); err == nil {
-						envelope["data"] = parsed
+						if flags.agent {
+							envelope["results"] = parsed
+						} else {
+							envelope["data"] = parsed
+						}
 					}
 				}
 				envelopeJSON, err := json.Marshal(envelope)

@@ -17,20 +17,34 @@ func newInventoryUsersCategoriesGetUsersCmd(flags *rootFlags) *cobra.Command {
 		Use:         "get-users <userId>",
 		Short:       "Return favorites categories for a user",
 		Example:     "  roblox-pp-cli inventory-users categories get-users 42",
-		Annotations: map[string]string{"pp:endpoint": "categories.get-users", "pp:method": "GET", "pp:path": "https://inventory.roblox.com/v1/users/{userId}/categories/favorites", "mcp:read-only": "true"},
+		Annotations: map[string]string{"pp:endpoint": "categories.get-users", "pp:method": "GET", "pp:path": "https://inventory.roblox.com/v1/users/{userId}/categories/favorites", "mcp:read-only": "true", "pp:no-error-path-probe": "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
-				return cmd.Help()
+				// A missing required positional is a usage error in every output
+				// mode (matches command_promoted.go.tmpl). Machine callers
+				// (--json/--agent) also get a JSON error envelope on stdout;
+				// usageErr sets exit 2.
+				if flags.asJSON {
+					if printErr := printJSONFiltered(cmd.OutOrStdout(), map[string]any{
+						"error": "missing required argument",
+						"usage": fmt.Sprintf("%s%s", cmd.CommandPath(), " <userId>"),
+					}, flags); printErr != nil {
+						return printErr
+					}
+				}
+				return usageErr(fmt.Errorf("missing required argument\nUsage: %s%s", cmd.CommandPath(), " <userId>"))
 			}
+			path := "https://inventory.roblox.com/v1/users/{userId}/categories/favorites"
+			if len(args) < 1 || args[0] == "" {
+				return usageErr(fmt.Errorf("userId is required\nUsage: %s <%s>", cmd.CommandPath(), "userId"))
+			}
+			path = replacePathParam(path, "userId", args[0])
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://inventory.roblox.com/v1/users/{userId}/categories/favorites"
-			path = replacePathParam(path, "userId", args[0])
 			params := map[string]string{}
-			data, prov, err := resolveReadWithStrategy(cmd.Context(), c, flags, "auto", "categories", false, path, params, nil, cmd.ErrOrStderr())
+			data, prov, err := resolveReadWithStrategyAndResponsePath(cmd.Context(), c, flags, "live", "categories", false, path, params, nil, "categories", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -75,7 +89,7 @@ func newInventoryUsersCategoriesGetUsersCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 

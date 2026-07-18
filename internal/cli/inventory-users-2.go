@@ -12,7 +12,7 @@ func newInventoryUsers2Cmd(flags *rootFlags) *cobra.Command {
 		Use:         "inventory-users-2",
 		Short:       "Manage inventory users 2",
 		Hidden:      true,
-		Annotations: map[string]string{"mcp:read-only": "true"},
+		Annotations: map[string]string{"mcp:read-only": "true", "pp:typed-exit-codes": "0,2"},
 		RunE:        parentNoSubcommandRunE(flags),
 	}
 

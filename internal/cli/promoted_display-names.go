@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -20,13 +21,24 @@ func newDisplayNamesPromotedCmd(flags *rootFlags) *cobra.Command {
 		Short:       "Validate a display name for a new user.",
 		Long:        "Validate a display name for a new user.",
 		Example:     "  roblox-pp-cli display-names --display-name example-resource --birthdate 2026-01-15",
-		Annotations: map[string]string{"pp:endpoint": "display-names.list", "pp:method": "GET", "pp:path": "/v1/display-names/validate", "mcp:read-only": "true"},
+		Annotations: map[string]string{"pp:endpoint": "display-names.list", "pp:method": "GET", "pp:path": "/v1/display-names/validate", "mcp:read-only": "true", "pp:happy-args": "--display-name Roblox --birthdate 2000-01-01"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Bare invocation of a command with a required flag/body prints help
 			// instead of pflag's terse "required flag not set" error. Optional-
 			// only reads fall through so a bare call still executes; positional
 			// commands keep their existing usageErr (exit 2 + JSON envelope).
-			if cmd.Flags().NFlag() == 0 && len(args) == 0 && !flags.dryRun {
+			// Machine callers (--json/--agent, which sets asJSON) get a usage
+			// error + exit 2 instead of silent exit-0 help.
+			if !hasChangedLocalFlags(cmd) && len(args) == 0 && !flags.dryRun {
+				if flags.asJSON {
+					if printErr := printJSONFiltered(cmd.OutOrStdout(), map[string]any{
+						"error": "requires input",
+						"usage": cmd.CommandPath() + " --help",
+					}, flags); printErr != nil {
+						return printErr
+					}
+					return usageErr(fmt.Errorf("%q requires input; run %q for usage", cmd.CommandPath(), cmd.CommandPath()+" --help"))
+				}
 				return cmd.Help()
 			}
 			if !cmd.Flags().Changed("display-name") && !flags.dryRun {
@@ -48,8 +60,18 @@ func newDisplayNamesPromotedCmd(flags *rootFlags) *cobra.Command {
 			if flagBirthdate != "" {
 				params["birthdate"] = formatCLIParamValue(flagBirthdate)
 			}
-			data, prov, err := resolveReadWithStrategy(cmd.Context(), c, flags, "auto", "display-names", true, path, params, nil, cmd.ErrOrStderr())
+			data, prov, err := resolveReadWithStrategyAndResponsePath(cmd.Context(), c, flags, "auto", "display-names", true, path, params, nil, "", cmd.ErrOrStderr())
 			if err != nil {
+				// Roblox represents a valid validation result (unavailable or
+				// rejected display name) as HTTP 400. That is domain data for a
+				// validator command, not a transport failure.
+				if strings.Contains(err.Error(), "HTTP 400") {
+					return printBundle(cmd, flags, map[string]any{
+						"display_name": flagDisplayName,
+						"available":    false,
+						"reason":       "Roblox rejected or has already assigned this display name",
+					})
+				}
 				return classifyAPIError(err, flags)
 			}
 			// Print provenance to stderr for human-facing output only.
@@ -95,7 +117,7 @@ func newDisplayNamesPromotedCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 	cmd.Flags().StringVar(&flagDisplayName, "display-name", "", "The display name.")

@@ -37,25 +37,34 @@ func newTopicPromotedCmd(flags *rootFlags) *cobra.Command {
 			// rather than through resolveRead (GET-only internally); a
 			// body-aware cached read helper is filed as #425 for when a
 			// second store-backed POST-search consumer ships.
-			body := map[string]any{}
+			bodyMap := map[string]any{}
+			var body any = bodyMap
 			if bodyGenderType != 0 {
-				body["genderType"] = bodyGenderType
+				bodyMap["genderType"] = bodyGenderType
 			}
 			if bodyInputQuery != "" {
-				body["inputQuery"] = bodyInputQuery
+				bodyMap["inputQuery"] = bodyInputQuery
 			}
 			if bodyItems != "" {
 				var parsedItems any
 				if err := json.Unmarshal([]byte(bodyItems), &parsedItems); err != nil {
 					return fmt.Errorf("parsing --items JSON: %w", err)
 				}
-				body["items"] = parsedItems
+				asArray, ok := parsedItems.([]any)
+				if !ok {
+					return fmt.Errorf("--items must be a JSON array, got JSON %T", parsedItems)
+				}
+				bodyMap["items"] = asArray
 			}
 			if bodyMaxResult != 0 {
-				body["maxResult"] = bodyMaxResult
+				bodyMap["maxResult"] = bodyMaxResult
 			}
-			if bodySelectTopics != "" {
-				body["selectTopics"] = cliutil.SplitCSV(bodySelectTopics)
+			if cmd.Flags().Changed("select-topics") {
+				parsedSelectTopics, parseErr := cliutil.ParseStringList(bodySelectTopics)
+				if parseErr != nil {
+					return fmt.Errorf("parsing --select-topics list: %w", parseErr)
+				}
+				bodyMap["selectTopics"] = parsedSelectTopics
 			}
 			data, statusCode, err := c.PostWithParams(cmd.Context(), path, params, body)
 
@@ -113,7 +122,7 @@ func newTopicPromotedCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 	cmd.Flags().IntVar(&bodyGenderType, "gender-type", 0, "['Unknown' = 1, 'Male' = 2, 'Female' = 3]")

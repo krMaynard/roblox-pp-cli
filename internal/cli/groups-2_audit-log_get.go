@@ -26,7 +26,19 @@ func newGroups2AuditLogGetCmd(flags *rootFlags) *cobra.Command {
 		Annotations: map[string]string{"pp:endpoint": "audit-log.get", "pp:method": "GET", "pp:path": "https://groups.roblox.com/v1/groups/{groupId}/audit-log", "mcp:read-only": "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
-				return cmd.Help()
+				// A missing required positional is a usage error in every output
+				// mode (matches command_promoted.go.tmpl). Machine callers
+				// (--json/--agent) also get a JSON error envelope on stdout;
+				// usageErr sets exit 2.
+				if flags.asJSON {
+					if printErr := printJSONFiltered(cmd.OutOrStdout(), map[string]any{
+						"error": "missing required argument",
+						"usage": fmt.Sprintf("%s%s", cmd.CommandPath(), " <groupId>"),
+					}, flags); printErr != nil {
+						return printErr
+					}
+				}
+				return usageErr(fmt.Errorf("missing required argument\nUsage: %s%s", cmd.CommandPath(), " <groupId>"))
 			}
 			if cmd.Flags().Changed("action-type") {
 				allowedActionType := []string{"DeletePost", "RemoveMember", "AcceptJoinRequest", "DeclineJoinRequest", "PostStatus", "ChangeRank", "BuyAd", "SendAllyRequest", "CreateEnemy", "AcceptAllyRequest", "DeclineAllyRequest", "DeleteAlly", "DeleteEnemy", "AddGroupPlace", "RemoveGroupPlace", "CreateItems", "ConfigureItems", "SpendGroupFunds", "ChangeOwner", "Delete", "AdjustCurrencyAmounts", "Abandon", "Claim", "Rename", "ChangeDescription", "InviteToClan", "KickFromClan", "CancelClanInvite", "BuyClan", "CreateGroupAsset", "UpdateGroupAsset", "ConfigureGroupAsset", "RevertGroupAsset", "CreateGroupDeveloperProduct", "ConfigureGroupGame", "CreateGroupDeveloperSubscriptionProduct", "Lock", "Unlock", "CreateGamePass", "CreateBadge", "ConfigureBadge", "SavePlace", "PublishPlace", "UpdateRolesetRank", "UpdateRolesetData", "BanMember", "UnbanMember", "CreateForumCategory", "UpdateForumCategory", "ArchiveForumCategory", "DeleteForumCategory", "DeleteForumPost", "DeleteForumComment", "PinForumPost", "UnpinForumPost", "LockForumPost", "UnlockForumPost", "CreateRoleset", "DeleteRoleset", "CreateCommerceProduct", "SetCommerceProductActive", "ArchiveCommerceProduct", "AcceptCommerceProductBundlingFee", "SetCommerceProductInactive", "ConnectMerchant", "DisconnectMerchant", "JoinGroup", "LeaveGroup", "UpdateGroupIcon", "UpdateGroupCoverPhoto", "AssignRole", "UnassignRole", "PublishAnnouncement", "DeleteAnnouncement"}
@@ -54,20 +66,22 @@ func newGroups2AuditLogGetCmd(flags *rootFlags) *cobra.Command {
 					return fmt.Errorf("invalid value %q for --%s: must be one of %v", flagSortOrder, "sort-order", allowedSortOrder)
 				}
 			}
+			path := "https://groups.roblox.com/v1/groups/{groupId}/audit-log"
+			if len(args) < 1 || args[0] == "" {
+				return usageErr(fmt.Errorf("groupId is required\nUsage: %s <%s>", cmd.CommandPath(), "groupId"))
+			}
+			path = replacePathParam(path, "groupId", args[0])
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://groups.roblox.com/v1/groups/{groupId}/audit-log"
-			path = replacePathParam(path, "groupId", args[0])
-			data, prov, err := resolvePaginatedReadWithStrategy(cmd.Context(), c, flags, "auto", "audit-log", path, map[string]string{
+			data, prov, err := resolvePaginatedReadWithStrategy(cmd.Context(), c, flags, "live", "audit-log", path, map[string]string{
 				"actionType": formatCLIParamValue(flagActionType),
 				"userId":     formatCLIParamValue(flagUserId),
 				"limit":      formatCLIParamValue(flagLimit),
 				"cursor":     formatCLIParamValue(flagCursor),
 				"sortOrder":  formatCLIParamValue(flagSortOrder),
-			}, nil, flagAll, "cursor", "cursor", "limit", "", "", cmd.ErrOrStderr())
+			}, nil, flagAll, "cursor", "cursor", "limit", 10, "", "", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -112,7 +126,7 @@ func newGroups2AuditLogGetCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 	cmd.Flags().StringVar(&flagActionType, "action-type", "", "Filter for specific type of action performed (one of: DeletePost, RemoveMember, AcceptJoinRequest, DeclineJoinRequest, PostStatus, ChangeRank, BuyAd, SendAllyRequest, CreateEnemy, AcceptAllyRequest, DeclineAllyRequest, DeleteAlly, DeleteEnemy, AddGroupPlace, RemoveGroupPlace, CreateItems, ConfigureItems, SpendGroupFunds, ChangeOwner, Delete, AdjustCurrencyAmounts, Abandon, Claim, Rename, ChangeDescription, InviteToClan, KickFromClan, CancelClanInvite, BuyClan, CreateGroupAsset, UpdateGroupAsset, ConfigureGroupAsset, RevertGroupAsset, CreateGroupDeveloperProduct, ConfigureGroupGame, CreateGroupDeveloperSubscriptionProduct, Lock, Unlock, CreateGamePass, CreateBadge, ConfigureBadge, SavePlace, PublishPlace, UpdateRolesetRank, UpdateRolesetData, BanMember, UnbanMember, CreateForumCategory, UpdateForumCategory, ArchiveForumCategory, DeleteForumCategory, DeleteForumPost, DeleteForumComment, PinForumPost, UnpinForumPost, LockForumPost, UnlockForumPost, CreateRoleset, DeleteRoleset, CreateCommerceProduct, SetCommerceProductActive, ArchiveCommerceProduct, AcceptCommerceProductBundlingFee, SetCommerceProductInactive, ConnectMerchant, DisconnectMerchant, JoinGroup, LeaveGroup, UpdateGroupIcon, UpdateGroupCoverPhoto, AssignRole, UnassignRole, PublishAnnouncement, DeleteAnnouncement)")

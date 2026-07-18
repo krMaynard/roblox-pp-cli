@@ -39,14 +39,13 @@ func newAvatarOutfitsCreateCmd(flags *rootFlags) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !stdinBody {
 			}
+			path := "https://avatar.roblox.com/v2/outfits/create"
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://avatar.roblox.com/v2/outfits/create"
 			params := map[string]string{}
-			var body map[string]any
+			var body any
 			if stdinBody {
 				stdinData, err := io.ReadAll(os.Stdin)
 				if err != nil {
@@ -58,13 +57,18 @@ func newAvatarOutfitsCreateCmd(flags *rootFlags) *cobra.Command {
 				}
 				body = jsonBody
 			} else {
-				body = map[string]any{}
+				bodyMap := map[string]any{}
+				body = bodyMap
 				if bodyAssets != "" {
 					var parsedAssets any
 					if err := json.Unmarshal([]byte(bodyAssets), &parsedAssets); err != nil {
 						return fmt.Errorf("parsing --assets JSON: %w", err)
 					}
-					body["assets"] = parsedAssets
+					asArray, ok := parsedAssets.([]any)
+					if !ok {
+						return fmt.Errorf("--assets must be a JSON array, got JSON %T", parsedAssets)
+					}
+					bodyMap["assets"] = asArray
 				}
 				{
 					nestedBodyColors := map[string]any{}
@@ -87,17 +91,17 @@ func newAvatarOutfitsCreateCmd(flags *rootFlags) *cobra.Command {
 						nestedBodyColors["torsoColorId"] = bodyBodyColorsTorsoColorId
 					}
 					if len(nestedBodyColors) > 0 {
-						body["bodyColors"] = nestedBodyColors
+						bodyMap["bodyColors"] = nestedBodyColors
 					}
 				}
 				if bodyName != "" {
-					body["name"] = bodyName
+					bodyMap["name"] = bodyName
 				}
 				if bodyOutfitType != 0 {
-					body["outfitType"] = bodyOutfitType
+					bodyMap["outfitType"] = bodyOutfitType
 				}
 				if bodyPlayerAvatarType != "" {
-					body["playerAvatarType"] = bodyPlayerAvatarType
+					bodyMap["playerAvatarType"] = bodyPlayerAvatarType
 				}
 				{
 					nestedScale := map[string]any{}
@@ -120,7 +124,7 @@ func newAvatarOutfitsCreateCmd(flags *rootFlags) *cobra.Command {
 						nestedScale["width"] = bodyScaleWidth
 					}
 					if len(nestedScale) > 0 {
-						body["scale"] = nestedScale
+						bodyMap["scale"] = nestedScale
 					}
 				}
 			}
@@ -191,6 +195,9 @@ func newAvatarOutfitsCreateCmd(flags *rootFlags) *cobra.Command {
 					"status":   statusCode,
 					"success":  statusCode >= 200 && statusCode < 300 && (partialFailure == nil || flags.allowPartialFailure),
 				}
+				if flags.agent {
+					envelope["meta"] = map[string]any{"source": "live"}
+				}
 				if partialFailure != nil {
 					envelope["partial_failure"] = partialFailure
 				}
@@ -229,7 +236,11 @@ func newAvatarOutfitsCreateCmd(flags *rootFlags) *cobra.Command {
 				if len(filtered) > 0 {
 					var parsed any
 					if err := json.Unmarshal(filtered, &parsed); err == nil {
-						envelope["data"] = parsed
+						if flags.agent {
+							envelope["results"] = parsed
+						} else {
+							envelope["data"] = parsed
+						}
 					}
 				}
 				envelopeJSON, err := json.Marshal(envelope)

@@ -24,14 +24,13 @@ func newGroups2CreatePoliciesCmd(flags *rootFlags) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !stdinBody {
 			}
+			path := "https://groups.roblox.com/v1/groups/policies"
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://groups.roblox.com/v1/groups/policies"
 			params := map[string]string{}
-			var body map[string]any
+			var body any
 			if stdinBody {
 				stdinData, err := io.ReadAll(os.Stdin)
 				if err != nil {
@@ -43,13 +42,18 @@ func newGroups2CreatePoliciesCmd(flags *rootFlags) *cobra.Command {
 				}
 				body = jsonBody
 			} else {
-				body = map[string]any{}
+				bodyMap := map[string]any{}
+				body = bodyMap
 				if bodyGroupIds != "" {
 					var parsedGroupIds any
 					if err := json.Unmarshal([]byte(bodyGroupIds), &parsedGroupIds); err != nil {
 						return fmt.Errorf("parsing --group-ids JSON: %w", err)
 					}
-					body["groupIds"] = parsedGroupIds
+					asArray, ok := parsedGroupIds.([]any)
+					if !ok {
+						return fmt.Errorf("--group-ids must be a JSON array, got JSON %T", parsedGroupIds)
+					}
+					bodyMap["groupIds"] = asArray
 				}
 			}
 			data, statusCode, err := c.PostWithParams(cmd.Context(), path, params, body)
@@ -119,6 +123,9 @@ func newGroups2CreatePoliciesCmd(flags *rootFlags) *cobra.Command {
 					"status":   statusCode,
 					"success":  statusCode >= 200 && statusCode < 300 && (partialFailure == nil || flags.allowPartialFailure),
 				}
+				if flags.agent {
+					envelope["meta"] = map[string]any{"source": "live"}
+				}
 				if partialFailure != nil {
 					envelope["partial_failure"] = partialFailure
 				}
@@ -157,7 +164,11 @@ func newGroups2CreatePoliciesCmd(flags *rootFlags) *cobra.Command {
 				if len(filtered) > 0 {
 					var parsed any
 					if err := json.Unmarshal(filtered, &parsed); err == nil {
-						envelope["data"] = parsed
+						if flags.agent {
+							envelope["results"] = parsed
+						} else {
+							envelope["data"] = parsed
+						}
 					}
 				}
 				envelopeJSON, err := json.Marshal(envelope)

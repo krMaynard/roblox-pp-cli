@@ -19,14 +19,13 @@ func newBadges2ListCmd(flags *rootFlags) *cobra.Command {
 		Example:     "  roblox-pp-cli badges-2 list",
 		Annotations: map[string]string{"pp:endpoint": "badges-2.list", "pp:method": "GET", "pp:path": "https://badges.roblox.com/v1/badges/metadata", "mcp:read-only": "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			path := "https://badges.roblox.com/v1/badges/metadata"
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://badges.roblox.com/v1/badges/metadata"
 			params := map[string]string{}
-			data, prov, err := resolveReadWithStrategy(cmd.Context(), c, flags, "auto", "badges-2", true, path, params, nil, cmd.ErrOrStderr())
+			data, prov, err := resolveReadWithStrategyAndResponsePath(cmd.Context(), c, flags, "auto", "badges-2", true, path, params, nil, "", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -71,7 +70,7 @@ func newBadges2ListCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 

@@ -24,18 +24,17 @@ func newMyListFriendsCmd(flags *rootFlags) *cobra.Command {
 		Example:     "  roblox-pp-cli my list-friends",
 		Annotations: map[string]string{"pp:endpoint": "my.list-friends", "pp:method": "GET", "pp:path": "https://friends.roblox.com/v1/my/friends/requests", "mcp:read-only": "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			path := "https://friends.roblox.com/v1/my/friends/requests"
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://friends.roblox.com/v1/my/friends/requests"
 			data, prov, err := resolvePaginatedReadWithStrategy(cmd.Context(), c, flags, "auto", "my", path, map[string]string{
 				"limit":             formatCLIParamValue(flagLimit),
 				"cursor":            formatCLIParamValue(flagCursor),
 				"sessionId":         formatCLIParamValue(flagSessionId),
 				"friendRequestSort": formatCLIParamValue(flagFriendRequestSort),
-			}, nil, flagAll, "cursor", "cursor", "limit", "", "", cmd.ErrOrStderr())
+			}, nil, flagAll, "cursor", "cursor", "limit", 10, "", "", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -80,7 +79,7 @@ func newMyListFriendsCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 	cmd.Flags().IntVar(&flagLimit, "limit", 10, "The number of results per request.")

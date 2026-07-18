@@ -1,15 +1,33 @@
 {
   "api_name": "roblox",
   "base_url": "https://users.roblox.com",
-  "description": "Combined CLI for multiple API services",
-  "mcp_ready": "full",
+  "description": "Investigate Roblox's fragmented public web data from one agent-friendly CLI.",
+  "mcp_ready": "partial",
   "http_transport": "standard",
   "mcp": {
     "endpoint_tools": "hidden",
     "orchestration": "code"
   },
   "auth": {
-    "type": "none"
+    "type": "cookie",
+    "header": "Cookie",
+    "in": "cookie",
+    "env_vars": [
+      "ROBLOX_COOKIES"
+    ],
+    "env_var_specs": [
+      {
+        "name": "ROBLOX_COOKIES",
+        "kind": "per_call",
+        "required": true,
+        "sensitive": true,
+        "inferred": true
+      }
+    ],
+    "cookie_domain": ".roblox.com",
+    "cookies": [
+      ".ROBLOSECURITY"
+    ]
   },
   "required_headers": [],
   "tools": [
@@ -108,215 +126,12 @@
       ]
     },
     {
-      "name": "avatar_create",
-      "description": "Requests the authenticated user's thumbnail be redrawn. Returns the new RobloxWebWebApiApiEmptyResponseModel.",
-      "method": "POST",
-      "path": "/v1/avatar/redraw-thumbnail",
-      "no_auth": true,
-      "params": []
-    },
-    {
-      "name": "avatar_create-setbodycolors",
-      "description": "Sets the authenticated user's body colors. Optional: headColorId, leftArmColorId, leftLegColorId (plus 3 more). Returns the new RobloxApiAvatarModelsAvatarApiSuccessResponse.",
-      "method": "POST",
-      "path": "/v1/avatar/set-body-colors",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "headColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for head color"
-        },
-        {
-          "name": "leftArmColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for left arm color"
-        },
-        {
-          "name": "leftLegColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for left leg color"
-        },
-        {
-          "name": "rightArmColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for right arm color"
-        },
-        {
-          "name": "rightLegColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for right leg color"
-        },
-        {
-          "name": "torsoColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for torso color"
-        }
-      ]
-    },
-    {
-      "name": "avatar_create-setplayeravatartype",
-      "description": "This is the avatar type chosen on the Avatar page. Some games can override this and force your character to be R6 or R15. Optional: playerAvatarType. Returns the new RobloxApiAvatarModelsAvatarApiSuccessResponse.",
-      "method": "POST",
-      "path": "/v1/avatar/set-player-avatar-type",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "playerAvatarType",
-          "type": "int",
-          "location": "body",
-          "description": "The playerAvatarType"
-        }
-      ]
-    },
-    {
-      "name": "avatar_create-setscales",
-      "description": "Sets the authenticated user's scales. Optional: bodyType, depth, head (plus 3 more). Returns the new RobloxApiAvatarModelsAvatarApiSuccessResponse.",
-      "method": "POST",
-      "path": "/v1/avatar/set-scales",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "bodyType",
-          "type": "float",
-          "location": "body",
-          "description": "Body type"
-        },
-        {
-          "name": "depth",
-          "type": "float",
-          "location": "body",
-          "description": "Depth"
-        },
-        {
-          "name": "head",
-          "type": "float",
-          "location": "body",
-          "description": "Head"
-        },
-        {
-          "name": "height",
-          "type": "float",
-          "location": "body",
-          "description": "Height"
-        },
-        {
-          "name": "proportion",
-          "type": "float",
-          "location": "body",
-          "description": "Proportion"
-        },
-        {
-          "name": "width",
-          "type": "float",
-          "location": "body",
-          "description": "Width"
-        }
-      ]
-    },
-    {
-      "name": "avatar_list",
-      "description": "Returns details about the authenticated user's avatar.",
-      "method": "GET",
-      "path": "/v1/avatar",
-      "no_auth": true,
-      "params": []
-    },
-    {
       "name": "avatar_list-metadata",
       "description": "Returns metadata used by the avatar page of the website.",
       "method": "GET",
       "path": "/v1/avatar/metadata",
       "no_auth": true,
       "params": []
-    },
-    {
-      "name": "avatar-2_create",
-      "description": "Sets the authenticated user's body colors. Optional: headColor3, leftArmColor3, leftLegColor3 (plus 3 more). Returns the new RobloxApiAvatarModelsAvatarApiSuccessResponse.",
-      "method": "POST",
-      "path": "/v2/avatar/set-body-colors",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "headColor3",
-          "type": "string",
-          "location": "body",
-          "description": "Head color3"
-        },
-        {
-          "name": "leftArmColor3",
-          "type": "string",
-          "location": "body",
-          "description": "Left arm color3"
-        },
-        {
-          "name": "leftLegColor3",
-          "type": "string",
-          "location": "body",
-          "description": "Left leg color3"
-        },
-        {
-          "name": "rightArmColor3",
-          "type": "string",
-          "location": "body",
-          "description": "Right arm color3"
-        },
-        {
-          "name": "rightLegColor3",
-          "type": "string",
-          "location": "body",
-          "description": "Right leg color3"
-        },
-        {
-          "name": "torsoColor3",
-          "type": "string",
-          "location": "body",
-          "description": "Torso color3"
-        }
-      ]
-    },
-    {
-      "name": "avatar-2_create-setwearingassets",
-      "description": "Only allows items that you own, are not expired, and are wearable asset types. Any assets being worn before this method is called are automatically removed. Optional: assets. Returns the new RobloxApiAvatarModelsWearResponseModel.",
-      "method": "POST",
-      "path": "/v2/avatar/set-wearing-assets",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "assets",
-          "type": "array",
-          "location": "body",
-          "description": "The asset ids"
-        }
-      ]
-    },
-    {
-      "name": "avatar-2_get",
-      "description": "Includes assets, bodycolors, and playerAvatarType. Required: userId. Optional: checkAssetAvailability (default: false). Returns the RobloxApiAvatarModelsAvatarModelV3.",
-      "method": "GET",
-      "path": "/v2/avatar/users/{userId}/avatar",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "userId",
-          "type": "int",
-          "location": "path",
-          "description": "User id",
-          "required": true
-        },
-        {
-          "name": "checkAssetAvailability",
-          "type": "bool",
-          "location": "query",
-          "description": "Whether to return assets with availability status."
-        }
-      ]
     },
     {
       "name": "avatar-2_get-users",
@@ -361,262 +176,6 @@
           "type": "bool",
           "location": "query",
           "description": "Whether the outfits are editable. A null value will lead to no filtering."
-        }
-      ]
-    },
-    {
-      "name": "avatar-2_list",
-      "description": "Returns details about the authenticated user's avatar. Optional: checkAssetAvailability (default: false).",
-      "method": "GET",
-      "path": "/v2/avatar/avatar",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "checkAssetAvailability",
-          "type": "bool",
-          "location": "query",
-          "description": "Whether to return assets with availability status."
-        }
-      ]
-    },
-    {
-      "name": "avatar-outfits_create",
-      "description": "Fails if any of the assetIds are not owned by the user, or not wearable types. The name property of the request is optional as one will be auto-generated when the request has a null name. Optional: assets, bodyColors, name (plus 3 more). Returns the new RobloxWebWebApiApiEmptyResponseModel.",
-      "method": "POST",
-      "path": "/v2/outfits/create",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "assets",
-          "type": "array",
-          "location": "body",
-          "description": "Array of assets"
-        },
-        {
-          "name": "body-colors-head-color-id",
-          "wire_name": "bodyColors.headColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for head color"
-        },
-        {
-          "name": "body-colors-left-arm-color-id",
-          "wire_name": "bodyColors.leftArmColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for left arm color"
-        },
-        {
-          "name": "body-colors-left-leg-color-id",
-          "wire_name": "bodyColors.leftLegColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for left leg color"
-        },
-        {
-          "name": "body-colors-right-arm-color-id",
-          "wire_name": "bodyColors.rightArmColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for right arm color"
-        },
-        {
-          "name": "body-colors-right-leg-color-id",
-          "wire_name": "bodyColors.rightLegColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for right leg color"
-        },
-        {
-          "name": "body-colors-torso-color-id",
-          "wire_name": "bodyColors.torsoColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for torso color"
-        },
-        {
-          "name": "name",
-          "type": "string",
-          "location": "body",
-          "description": "The outfit name"
-        },
-        {
-          "name": "outfitType",
-          "type": "int",
-          "location": "body",
-          "description": "The type of outfit"
-        },
-        {
-          "name": "playerAvatarType",
-          "type": "string",
-          "location": "body",
-          "description": "The avatar scale"
-        },
-        {
-          "name": "scale-body-type",
-          "wire_name": "scale.bodyType",
-          "type": "float",
-          "location": "body",
-          "description": "Body type"
-        },
-        {
-          "name": "scale-depth",
-          "wire_name": "scale.depth",
-          "type": "float",
-          "location": "body",
-          "description": "Depth"
-        },
-        {
-          "name": "scale-head",
-          "wire_name": "scale.head",
-          "type": "float",
-          "location": "body",
-          "description": "Head"
-        },
-        {
-          "name": "scale-height",
-          "wire_name": "scale.height",
-          "type": "float",
-          "location": "body",
-          "description": "Height"
-        },
-        {
-          "name": "scale-proportion",
-          "wire_name": "scale.proportion",
-          "type": "float",
-          "location": "body",
-          "description": "Proportion"
-        },
-        {
-          "name": "scale-width",
-          "wire_name": "scale.width",
-          "type": "float",
-          "location": "body",
-          "description": "Width"
-        }
-      ]
-    },
-    {
-      "name": "avatar-outfits_update",
-      "description": "Fails if the user does not own any of the assetIds or if they are not wearable asset types. Accepts partial updates. Required: userOutfitId. Optional: assets, bodyColors, name (plus 3 more). Returns the updated RobloxApiAvatarModelsOutfitModel.",
-      "method": "PATCH",
-      "path": "/v2/outfits/{userOutfitId}",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "userOutfitId",
-          "type": "int",
-          "location": "path",
-          "description": "The user outfit id.",
-          "required": true
-        },
-        {
-          "name": "assets",
-          "type": "array",
-          "location": "body",
-          "description": "Array of assets"
-        },
-        {
-          "name": "body-colors-head-color-id",
-          "wire_name": "bodyColors.headColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for head color"
-        },
-        {
-          "name": "body-colors-left-arm-color-id",
-          "wire_name": "bodyColors.leftArmColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for left arm color"
-        },
-        {
-          "name": "body-colors-left-leg-color-id",
-          "wire_name": "bodyColors.leftLegColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for left leg color"
-        },
-        {
-          "name": "body-colors-right-arm-color-id",
-          "wire_name": "bodyColors.rightArmColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for right arm color"
-        },
-        {
-          "name": "body-colors-right-leg-color-id",
-          "wire_name": "bodyColors.rightLegColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for right leg color"
-        },
-        {
-          "name": "body-colors-torso-color-id",
-          "wire_name": "bodyColors.torsoColorId",
-          "type": "int",
-          "location": "body",
-          "description": "The BrickColor id for torso color"
-        },
-        {
-          "name": "name",
-          "type": "string",
-          "location": "body",
-          "description": "The outfit name"
-        },
-        {
-          "name": "outfitType",
-          "type": "int",
-          "location": "body",
-          "description": "The type of outfit"
-        },
-        {
-          "name": "playerAvatarType",
-          "type": "string",
-          "location": "body",
-          "description": "The avatar scale"
-        },
-        {
-          "name": "scale-body-type",
-          "wire_name": "scale.bodyType",
-          "type": "float",
-          "location": "body",
-          "description": "Body type"
-        },
-        {
-          "name": "scale-depth",
-          "wire_name": "scale.depth",
-          "type": "float",
-          "location": "body",
-          "description": "Depth"
-        },
-        {
-          "name": "scale-head",
-          "wire_name": "scale.head",
-          "type": "float",
-          "location": "body",
-          "description": "Head"
-        },
-        {
-          "name": "scale-height",
-          "wire_name": "scale.height",
-          "type": "float",
-          "location": "body",
-          "description": "Height"
-        },
-        {
-          "name": "scale-proportion",
-          "wire_name": "scale.proportion",
-          "type": "float",
-          "location": "body",
-          "description": "Proportion"
-        },
-        {
-          "name": "scale-width",
-          "wire_name": "scale.width",
-          "type": "float",
-          "location": "body",
-          "description": "Width"
         }
       ]
     },
@@ -759,40 +318,6 @@
       "params": []
     },
     {
-      "name": "badges-2_update",
-      "description": "Updates badge configuration. Required: badgeId. Optional: description, enabled, name. Returns the updated RobloxWebWebApiApiEmptyResponseModel.",
-      "method": "PATCH",
-      "path": "/v1/badges/{badgeId}",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "badgeId",
-          "type": "int",
-          "location": "path",
-          "description": "The badge Id.",
-          "required": true
-        },
-        {
-          "name": "description",
-          "type": "string",
-          "location": "body",
-          "description": "The new badge description."
-        },
-        {
-          "name": "enabled",
-          "type": "bool",
-          "location": "body",
-          "description": "The new enabled state of the badge."
-        },
-        {
-          "name": "name",
-          "type": "string",
-          "location": "body",
-          "description": "The new badge name."
-        }
-      ]
-    },
-    {
       "name": "badges-2_icon_create",
       "description": "Overwrites a badge icon with a new one. Required: badgeId. Optional: Files. Returns the new RobloxBadgesApiIconUploadResponse.",
       "method": "POST",
@@ -811,22 +336,6 @@
           "type": "string",
           "location": "body",
           "description": "Files"
-        }
-      ]
-    },
-    {
-      "name": "badges-user_delete",
-      "description": "Removes a badge from the authenticated user. Required: badgeId. Returns the RobloxWebWebApiApiEmptyResponseModel. Destructive.",
-      "method": "DELETE",
-      "path": "/v1/user/badges/{badgeId}",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "badgeId",
-          "type": "int",
-          "location": "path",
-          "description": "The badge Id.",
-          "required": true
         }
       ]
     },
@@ -911,55 +420,6 @@
       ]
     },
     {
-      "name": "batch_create",
-      "description": "Returns a list of thumbnails with varying types and sizes.",
-      "method": "POST",
-      "path": "/v1/batch",
-      "no_auth": true,
-      "params": []
-    },
-    {
-      "name": "birthdate_create",
-      "description": "Update the user's birthdate. Optional: birthDay, birthMonth, birthYear (plus 1 more). Returns the new RobloxWebWebApiApiEmptyResponseModel.",
-      "method": "POST",
-      "path": "/v1/birthdate",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "birthDay",
-          "type": "int",
-          "location": "body",
-          "description": "The birth day"
-        },
-        {
-          "name": "birthMonth",
-          "type": "int",
-          "location": "body",
-          "description": "The birth month"
-        },
-        {
-          "name": "birthYear",
-          "type": "int",
-          "location": "body",
-          "description": "The birth year"
-        },
-        {
-          "name": "password",
-          "type": "string",
-          "location": "body",
-          "description": "Password"
-        }
-      ]
-    },
-    {
-      "name": "birthdate_list",
-      "description": "Get the user's birthdate. Returns the RobloxUsersApiBirthdateResponse.",
-      "method": "GET",
-      "path": "/v1/birthdate",
-      "no_auth": true,
-      "params": []
-    },
-    {
       "name": "bundles_list",
       "description": "Get bundle thumbnails for the given CSV of bundle ids. Required: bundleIds. Optional: size (default: 150x150), format (default: Png), isCircular (default: false).",
       "method": "GET",
@@ -990,21 +450,6 @@
           "type": "bool",
           "location": "query",
           "description": "The circle thumbnail output parameter, true or false"
-        }
-      ]
-    },
-    {
-      "name": "catalog_create",
-      "description": "There is an item count limit per request. Exceeding this returns 400 Bad Request. Optional: items.",
-      "method": "POST",
-      "path": "/v1/catalog/items/details",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "items",
-          "type": "array",
-          "location": "body",
-          "description": "The items to retrieve details for. Each endpoint has an item count limit per request."
         }
       ]
     },
@@ -1338,75 +783,6 @@
       ]
     },
     {
-      "name": "collections_create",
-      "description": "Adds an item to the appropriate collection. Required: itemType (default: 0), itemTargetId. Returns the new RobloxWebWebApiApiEmptyResponseModel.",
-      "method": "POST",
-      "path": "/v1/collections/items/{itemType}/{itemTargetId}",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "itemType",
-          "type": "int",
-          "location": "path",
-          "description": "Type of the item (i.e. Asset, Bundle)",
-          "required": true
-        },
-        {
-          "name": "itemTargetId",
-          "type": "int",
-          "location": "path",
-          "description": "ID of the item",
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "collections_delete",
-      "description": "Removes an item to the appropriate collection. Required: itemType (default: 0), itemTargetId. Returns the RobloxWebWebApiApiEmptyResponseModel. Destructive.",
-      "method": "DELETE",
-      "path": "/v1/collections/items/{itemType}/{itemTargetId}",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "itemType",
-          "type": "int",
-          "location": "path",
-          "description": "Type of the item (i.e. Asset, Bundle)",
-          "required": true
-        },
-        {
-          "name": "itemTargetId",
-          "type": "int",
-          "location": "path",
-          "description": "ID of the item",
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "description_create",
-      "description": "Update the user's description. Optional: description. Returns the new RobloxUsersApiDescriptionResponse.",
-      "method": "POST",
-      "path": "/v1/description",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "description",
-          "type": "string",
-          "location": "body",
-          "description": "The description"
-        }
-      ]
-    },
-    {
-      "name": "description_list",
-      "description": "Get the user's description. Returns the RobloxUsersApiDescriptionResponse.",
-      "method": "GET",
-      "path": "/v1/description",
-      "no_auth": true,
-      "params": []
-    },
-    {
       "name": "developer-products_list",
       "description": "Thumbnails developer product icons. Required: developerProductIds. Optional: size (default: 150x150), format (default: Png), isCircular (default: false).",
       "method": "GET",
@@ -1459,106 +835,6 @@
           "type": "string",
           "location": "query",
           "description": "The new user's birthdate",
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "economy-user_list",
-      "description": "Currency can only be retrieved for the authenticated user. Returns the RobloxWebResponsesEconomyCurrencyResponse.",
-      "method": "GET",
-      "path": "/v1/user/currency",
-      "no_auth": true,
-      "params": []
-    },
-    {
-      "name": "favorites_create",
-      "description": "Create a favorite for an asset by the authenticated user. Required: userId, assetId. Returns the new RobloxWebWebApiApiEmptyResponseModel.",
-      "method": "POST",
-      "path": "/v1/favorites/users/{userId}/assets/{assetId}/favorite",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "userId",
-          "type": "int",
-          "location": "path",
-          "description": "User id",
-          "required": true
-        },
-        {
-          "name": "assetId",
-          "type": "int",
-          "location": "path",
-          "description": "Asset id",
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "favorites_create-users",
-      "description": "Create a favorite for the bundle by the authenticated user. Required: userId, bundleId. Returns the new RobloxWebWebApiApiEmptyResponseModel.",
-      "method": "POST",
-      "path": "/v1/favorites/users/{userId}/bundles/{bundleId}/favorite",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "userId",
-          "type": "int",
-          "location": "path",
-          "description": "User id",
-          "required": true
-        },
-        {
-          "name": "bundleId",
-          "type": "int",
-          "location": "path",
-          "description": "Bundle id",
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "favorites_delete",
-      "description": "Delete a favorite for an asset by the authenticated user. Required: userId, assetId. Returns the RobloxWebWebApiApiEmptyResponseModel. Destructive.",
-      "method": "DELETE",
-      "path": "/v1/favorites/users/{userId}/assets/{assetId}/favorite",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "userId",
-          "type": "int",
-          "location": "path",
-          "description": "User id",
-          "required": true
-        },
-        {
-          "name": "assetId",
-          "type": "int",
-          "location": "path",
-          "description": "Asset id",
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "favorites_delete-users",
-      "description": "Delete favorite for the bundle by the authenticated user. Required: userId, bundleId. Returns the RobloxWebWebApiApiEmptyResponseModel. Destructive.",
-      "method": "DELETE",
-      "path": "/v1/favorites/users/{userId}/bundles/{bundleId}/favorite",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "userId",
-          "type": "int",
-          "location": "path",
-          "description": "User id",
-          "required": true
-        },
-        {
-          "name": "bundleId",
-          "type": "int",
-          "location": "path",
-          "description": "Bundle id",
           "required": true
         }
       ]
@@ -1720,52 +996,6 @@
           "type": "bool",
           "location": "query",
           "description": "Is previous"
-        }
-      ]
-    },
-    {
-      "name": "featured-content_create",
-      "description": "Sets the featured event for a group. Required: groupId, eventId. Returns the new RobloxGroupsClientGroupFeaturedContentResponse.",
-      "method": "POST",
-      "path": "/v1/featured-content/event",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "groupId",
-          "type": "int",
-          "location": "query",
-          "description": "The group Id.",
-          "required": true
-        },
-        {
-          "name": "eventId",
-          "type": "int",
-          "location": "query",
-          "description": "The event Id.",
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "featured-content_delete",
-      "description": "Deletes the featured event for a group. Required: groupId, eventId. Destructive.",
-      "method": "DELETE",
-      "path": "/v1/featured-content/event",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "groupId",
-          "type": "int",
-          "location": "query",
-          "description": "The group Id.",
-          "required": true
-        },
-        {
-          "name": "eventId",
-          "type": "int",
-          "location": "query",
-          "description": "The event Id.",
-          "required": true
         }
       ]
     },
@@ -2507,29 +1737,6 @@
       ]
     },
     {
-      "name": "gender_create",
-      "description": "Update the user's gender. Optional: gender. Returns the new RobloxWebWebApiApiEmptyResponseModel.",
-      "method": "POST",
-      "path": "/v1/gender",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "gender",
-          "type": "int",
-          "location": "body",
-          "description": "The gender ['Unknown' = 1, 'Male' = 2, 'Female' = 3]"
-        }
-      ]
-    },
-    {
-      "name": "gender_list",
-      "description": "Get the user's gender. Returns the RobloxUsersApiGenderResponse.",
-      "method": "GET",
-      "path": "/v1/gender",
-      "no_auth": true,
-      "params": []
-    },
-    {
       "name": "groups_list",
       "description": "Fetches thumbnail URLs for a list of groups. Ids that do not correspond to groups will be filtered out. Required: groupIds. Optional: size (default: 150x150), format (default: Png), isCircular (default: false).",
       "method": "GET",
@@ -2560,60 +1767,6 @@
           "type": "bool",
           "location": "query",
           "description": "The circle thumbnail output parameter, true or false"
-        }
-      ]
-    },
-    {
-      "name": "groups-2_create",
-      "description": "This endpoint will charge Robux for the group purchase. Accepts 'icon' and 'coverPhoto' in Files object. Defaults to first file if 'icon' is not present. Http status code 413 is thrown when the group icon file size is too large. Optional: Files, buildersClubMembersOnly, description (plus 2 more). Returns the new RobloxWebResponsesGroupsGroupResponseV2.",
-      "method": "POST",
-      "path": "/v1/groups/create",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "Files",
-          "type": "string",
-          "location": "body",
-          "description": "Files"
-        },
-        {
-          "name": "buildersClubMembersOnly",
-          "type": "bool",
-          "location": "body",
-          "description": "Whether or not the group is only open to join for builders club members."
-        },
-        {
-          "name": "description",
-          "type": "string",
-          "location": "body",
-          "description": "The group description."
-        },
-        {
-          "name": "name",
-          "type": "string",
-          "location": "body",
-          "description": "The name of the group."
-        },
-        {
-          "name": "publicGroup",
-          "type": "bool",
-          "location": "body",
-          "description": "Whether or not the group is open for anyone to join."
-        }
-      ]
-    },
-    {
-      "name": "groups-2_create-policies",
-      "description": "Gets group policy info used for compliance. Optional: groupIds. Returns array of RobloxGroupsApiGroupPolicyResponse.",
-      "method": "POST",
-      "path": "/v1/groups/policies",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "groupIds",
-          "type": "array",
-          "location": "body",
-          "description": "Group ids"
         }
       ]
     },
@@ -2706,28 +1859,6 @@
       "path": "/v1/groups/search/metadata",
       "no_auth": true,
       "params": []
-    },
-    {
-      "name": "groups-2_update",
-      "description": "Updates the group icon. Required: groupId. Optional: Files. Returns the updated RobloxWebWebApiApiEmptyResponseModel.",
-      "method": "PATCH",
-      "path": "/v1/groups/icon",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "groupId",
-          "type": "int",
-          "location": "query",
-          "description": "The group Id.",
-          "required": true
-        },
-        {
-          "name": "Files",
-          "type": "string",
-          "location": "body",
-          "description": "Files"
-        }
-      ]
     },
     {
       "name": "groups-2_audit-log_get",
@@ -4647,37 +3778,6 @@
       ]
     },
     {
-      "name": "groups-user_create",
-      "description": "Sets the authenticated user's primary group. Optional: groupId. Returns the new RobloxWebWebApiApiEmptyResponseModel.",
-      "method": "POST",
-      "path": "/v1/user/groups/primary",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "groupId",
-          "type": "int",
-          "location": "body",
-          "description": "The group id."
-        }
-      ]
-    },
-    {
-      "name": "groups-user_delete",
-      "description": "Removes the authenticated user's primary group. Returns the RobloxWebWebApiApiEmptyResponseModel. Destructive.",
-      "method": "DELETE",
-      "path": "/v1/user/groups/primary",
-      "no_auth": true,
-      "params": []
-    },
-    {
-      "name": "groups-user_list",
-      "description": "Gets groups that the authenticated user has requested to join. Returns array of RobloxGroupsApiGroupDetailResponse.",
-      "method": "GET",
-      "path": "/v1/user/groups/pending",
-      "no_auth": true,
-      "params": []
-    },
-    {
       "name": "groups-users_friends_get",
       "description": "Gets a list of all groups the specified users' friends are in. Required: userId. Returns array of RobloxGroupsApiUserGroupMembershipResponse.",
       "method": "GET",
@@ -4739,22 +3839,6 @@
           "type": "int",
           "location": "path",
           "description": "The user id.",
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "inventory_delete",
-      "description": "Give up an asset owned by the authenticated user. Assets that are created by Roblox user or are limited edition are not eligible for deletion and will return NotEligibleForDelete. Required: assetId. Returns the RobloxWebWebApiApiEmptyResponseModel. Destructive.",
-      "method": "DELETE",
-      "path": "/v2/inventory/asset/{assetId}",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "assetId",
-          "type": "int",
-          "location": "path",
-          "description": "ID of the asset to delete.",
           "required": true
         }
       ]
@@ -5074,7 +4158,7 @@
     },
     {
       "name": "metadata_list",
-      "description": "List metadata. Optional: targetUserId (default: 0). Returns the RobloxFriendsApiModelsResponseFriendsPageMetadataResponse.",
+      "description": "List. Optional: targetUserId (default: 0). Returns the RobloxFriendsApiModelsResponseFriendsPageMetadataResponse.",
       "method": "GET",
       "path": "/v1/metadata",
       "no_auth": true,
@@ -5084,114 +4168,6 @@
           "type": "int",
           "location": "query",
           "description": "Target user id"
-        }
-      ]
-    },
-    {
-      "name": "my_create",
-      "description": "Create a new refresh qr session. Returns the new RobloxFriendsApiModelsResponseRefreshQrSessionResponse.",
-      "method": "POST",
-      "path": "/v1/my/friends/refresh-qr-session",
-      "no_auth": true,
-      "params": []
-    },
-    {
-      "name": "my_get",
-      "description": "Get a check qr session. Required: userId.",
-      "method": "GET",
-      "path": "/v1/my/friends/{userId}/check-qr-session",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "userId",
-          "type": "int",
-          "location": "path",
-          "description": "user Id that shows the qr code",
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "my_list",
-      "description": "Get the number of friends a user has. Returns the RobloxFriendsApiFriendsCountResponse.",
-      "method": "GET",
-      "path": "/v1/my/friends/count",
-      "no_auth": true,
-      "params": []
-    },
-    {
-      "name": "my_list-friends",
-      "description": "Get all users that friend requests with targetUserId using exclusive start paging. Optional: limit (default: 10), cursor, sessionId (plus 1 more). Returns array of RobloxFriendsApiFriendRequestResponse.",
-      "method": "GET",
-      "path": "/v1/my/friends/requests",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "limit",
-          "type": "int",
-          "location": "query",
-          "description": "The number of results per request."
-        },
-        {
-          "name": "cursor",
-          "type": "string",
-          "location": "query",
-          "description": "The paging cursor for the previous or next page."
-        },
-        {
-          "name": "sessionId",
-          "type": "string",
-          "location": "query",
-          "description": "Optional session identifier."
-        },
-        {
-          "name": "friendRequestSort",
-          "type": "int",
-          "location": "query",
-          "description": "Friend request sort"
-        }
-      ]
-    },
-    {
-      "name": "my_list-newfriendrequests",
-      "description": "List newfriendrequests. Returns the RobloxFriendsApiModelsResponseNewFriendRequestsCountResponse.",
-      "method": "GET",
-      "path": "/v1/my/new-friend-requests/count",
-      "no_auth": true,
-      "params": []
-    },
-    {
-      "name": "my_list-trustedfriends",
-      "description": "Get the number of trusted friends a user has. Returns the RobloxFriendsApiFriendsCountResponse.",
-      "method": "GET",
-      "path": "/v1/my/trusted-friends/count",
-      "no_auth": true,
-      "params": []
-    },
-    {
-      "name": "my_list-trustedfriends-2",
-      "description": "Get all incoming trusted friend requests using exclusive start paging. Optional: limit (default: 10), cursor, sortOrder (default: 1). Returns array of RobloxFriendsApiModelsResponseTrustedFriendRequestResponse.",
-      "method": "GET",
-      "path": "/v1/my/trusted-friends/requests",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "limit",
-          "type": "int",
-          "location": "query",
-          "description": "The number of results per request."
-        },
-        {
-          "name": "cursor",
-          "type": "string",
-          "location": "query",
-          "description": "The paging cursor for the previous or next page."
-        },
-        {
-          "name": "sortOrder",
-          "type": "int",
-          "location": "query",
-          "description": "Specifies how to sort the returned trusted friend requests."
         }
       ]
     },
@@ -5287,21 +4263,6 @@
           "type": "bool",
           "location": "query",
           "description": "The circle thumbnail output parameter, true or false"
-        }
-      ]
-    },
-    {
-      "name": "presence_get-user",
-      "description": "Get user. Optional: userIds. Returns array of UserPresence.",
-      "method": "POST",
-      "path": "/v1/presence/users",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "userIds",
-          "type": "array",
-          "location": "body",
-          "description": "User ids"
         }
       ]
     },
@@ -5435,46 +4396,6 @@
           "location": "query",
           "description": "Thumbnail ids",
           "required": true
-        },
-        {
-          "name": "size",
-          "type": "string",
-          "location": "query",
-          "description": "The thumbnail size, formatted widthxheight"
-        },
-        {
-          "name": "format",
-          "type": "string",
-          "location": "query",
-          "description": "The thumbnail format"
-        },
-        {
-          "name": "isCircular",
-          "type": "bool",
-          "location": "query",
-          "description": "The circle thumbnail output parameter, true or false"
-        }
-      ]
-    },
-    {
-      "name": "thumbnails-users_list",
-      "description": "Get Avatar Full body shots for the given CSV of userIds. Required: userIds. Optional: includeBackground (default: false), size (default: 30x30), format (default: Png) (plus 1 more).",
-      "method": "GET",
-      "path": "/v1/users/avatar",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "userIds",
-          "type": "array",
-          "location": "query",
-          "description": "CSV for the userIds to get avatar full body shots",
-          "required": true
-        },
-        {
-          "name": "includeBackground",
-          "type": "bool",
-          "location": "query",
-          "description": "Whether to include a background in the thumbnail (defaults to false)"
         },
         {
           "name": "size",
@@ -5649,45 +4570,6 @@
       ]
     },
     {
-      "name": "topic_create",
-      "description": "Get topic given TopicRequestModel. Optional: genderType, inputQuery, items (plus 2 more). Returns array of RobloxCatalogApiTopicModel.",
-      "method": "POST",
-      "path": "/v1/topic/get-topics",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "genderType",
-          "type": "int",
-          "location": "body",
-          "description": "['Unknown' = 1, 'Male' = 2, 'Female' = 3]"
-        },
-        {
-          "name": "inputQuery",
-          "type": "string",
-          "location": "body",
-          "description": "Input query"
-        },
-        {
-          "name": "items",
-          "type": "array",
-          "location": "body",
-          "description": "Items"
-        },
-        {
-          "name": "maxResult",
-          "type": "int",
-          "location": "body",
-          "description": "Maximum number of topic results returned from the server."
-        },
-        {
-          "name": "selectTopics",
-          "type": "string_csv_array",
-          "location": "body",
-          "description": "Select topics"
-        }
-      ]
-    },
-    {
       "name": "universes_badges_create",
       "description": "Creates a new badge. Required: universeId. Optional: description, expectedCost, files (plus 3 more). Returns the new RobloxWebResponsesBadgesBadgeResponseV2.",
       "method": "POST",
@@ -5796,37 +4678,6 @@
       ]
     },
     {
-      "name": "user_create",
-      "description": "Returns whether or not the current user is following each userId in a list of userIds. Optional: targetUserIds.",
-      "method": "POST",
-      "path": "/v1/user/following-exists",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "targetUserIds",
-          "type": "array",
-          "location": "body",
-          "description": "The userIds which the user may or may not be following."
-        }
-      ]
-    },
-    {
-      "name": "user_list",
-      "description": "Return the number of pending friend requests. Returns the RobloxFriendsApiPendingFriendRequestCountModel.",
-      "method": "GET",
-      "path": "/v1/user/friend-requests/count",
-      "no_auth": true,
-      "params": []
-    },
-    {
-      "name": "user_list-trustedfriendrequests",
-      "description": "Return the number of pending trusted friend requests. Returns the RobloxFriendsApiPendingFriendRequestCountModel.",
-      "method": "GET",
-      "path": "/v1/user/trusted-friend-requests/count",
-      "no_auth": true,
-      "params": []
-    },
-    {
       "name": "user_multiget-are-friends_create",
       "description": "Check if the requesting user is friends with the specified users. Required: userId. Optional: targetUserIds. Returns array of int.",
       "method": "POST",
@@ -5849,48 +4700,6 @@
       ]
     },
     {
-      "name": "usernames_create",
-      "description": "This endpoint will also check previous usernames. Does not require X-CSRF-Token protection because this is essentially a get request but as a POST to avoid URI limits. Optional: excludeBannedUsers, usernames. Returns array of RobloxUsersApiMultiGetUserByNameResponse.",
-      "method": "POST",
-      "path": "/v1/usernames/users",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "excludeBannedUsers",
-          "type": "bool",
-          "location": "body",
-          "description": "Whether the response should exclude banned users"
-        },
-        {
-          "name": "usernames",
-          "type": "string_csv_array",
-          "location": "body",
-          "description": "The usernames."
-        }
-      ]
-    },
-    {
-      "name": "users_create",
-      "description": "Does not require X-CSRF-Token protection because this is essentially a get request but as a POST to avoid URI limits. Optional: excludeBannedUsers, userIds. Returns array of RobloxUsersApiMultiGetUserResponse.",
-      "method": "POST",
-      "path": "/v1/users",
-      "no_auth": true,
-      "params": [
-        {
-          "name": "excludeBannedUsers",
-          "type": "bool",
-          "location": "body",
-          "description": "Whether the response should exclude banned users"
-        },
-        {
-          "name": "userIds",
-          "type": "array",
-          "location": "body",
-          "description": "The user ids."
-        }
-      ]
-    },
-    {
       "name": "users_get",
       "description": "Gets detailed user information by id. Required: userId. Returns the RobloxUsersApiGetUserResponse.",
       "method": "GET",
@@ -5905,38 +4714,6 @@
           "required": true
         }
       ]
-    },
-    {
-      "name": "users_list",
-      "description": "Gets the minimal authenticated user. Returns the RobloxUsersApiAuthenticatedGetUserResponse.",
-      "method": "GET",
-      "path": "/v1/users/authenticated",
-      "no_auth": true,
-      "params": []
-    },
-    {
-      "name": "users_list-authenticated",
-      "description": "Gets the age bracket of the authenticated user. Returns the RobloxUsersApiUserAgeBracketResponse.",
-      "method": "GET",
-      "path": "/v1/users/authenticated/age-bracket",
-      "no_auth": true,
-      "params": []
-    },
-    {
-      "name": "users_list-authenticated-2",
-      "description": "Gets the country code of the authenticated user. Returns the RobloxUsersApiUserCountryCodeResponse.",
-      "method": "GET",
-      "path": "/v1/users/authenticated/country-code",
-      "no_auth": true,
-      "params": []
-    },
-    {
-      "name": "users_list-authenticated-3",
-      "description": "Gets the (public) roles of the authenticated user, such as `'Soothsayer'` and `'BetaTester'`. Returns array of string.",
-      "method": "GET",
-      "path": "/v1/users/authenticated/roles",
-      "no_auth": true,
-      "params": []
     },
     {
       "name": "users_list-search",

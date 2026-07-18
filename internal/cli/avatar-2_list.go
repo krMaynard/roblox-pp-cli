@@ -20,17 +20,16 @@ func newAvatar2ListCmd(flags *rootFlags) *cobra.Command {
 		Example:     "  roblox-pp-cli avatar-2 list",
 		Annotations: map[string]string{"pp:endpoint": "avatar-2.list", "pp:method": "GET", "pp:path": "https://avatar.roblox.com/v2/avatar/avatar", "mcp:read-only": "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			path := "https://avatar.roblox.com/v2/avatar/avatar"
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://avatar.roblox.com/v2/avatar/avatar"
 			params := map[string]string{}
 			if flagCheckAssetAvailability != false {
 				params["checkAssetAvailability"] = formatCLIParamValue(flagCheckAssetAvailability)
 			}
-			data, prov, err := resolveReadWithStrategy(cmd.Context(), c, flags, "auto", "avatar-2", true, path, params, nil, cmd.ErrOrStderr())
+			data, prov, err := resolveReadWithStrategyAndResponsePath(cmd.Context(), c, flags, "auto", "avatar-2", true, path, params, nil, "", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -75,7 +74,7 @@ func newAvatar2ListCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 	cmd.Flags().BoolVar(&flagCheckAssetAvailability, "check-asset-availability", false, "Whether to return assets with availability status.")

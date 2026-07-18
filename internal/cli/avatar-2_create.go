@@ -29,14 +29,13 @@ func newAvatar2CreateCmd(flags *rootFlags) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !stdinBody {
 			}
+			path := "https://avatar.roblox.com/v2/avatar/set-body-colors"
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://avatar.roblox.com/v2/avatar/set-body-colors"
 			params := map[string]string{}
-			var body map[string]any
+			var body any
 			if stdinBody {
 				stdinData, err := io.ReadAll(os.Stdin)
 				if err != nil {
@@ -48,24 +47,25 @@ func newAvatar2CreateCmd(flags *rootFlags) *cobra.Command {
 				}
 				body = jsonBody
 			} else {
-				body = map[string]any{}
+				bodyMap := map[string]any{}
+				body = bodyMap
 				if bodyHeadColor3 != "" {
-					body["headColor3"] = bodyHeadColor3
+					bodyMap["headColor3"] = bodyHeadColor3
 				}
 				if bodyLeftArmColor3 != "" {
-					body["leftArmColor3"] = bodyLeftArmColor3
+					bodyMap["leftArmColor3"] = bodyLeftArmColor3
 				}
 				if bodyLeftLegColor3 != "" {
-					body["leftLegColor3"] = bodyLeftLegColor3
+					bodyMap["leftLegColor3"] = bodyLeftLegColor3
 				}
 				if bodyRightArmColor3 != "" {
-					body["rightArmColor3"] = bodyRightArmColor3
+					bodyMap["rightArmColor3"] = bodyRightArmColor3
 				}
 				if bodyRightLegColor3 != "" {
-					body["rightLegColor3"] = bodyRightLegColor3
+					bodyMap["rightLegColor3"] = bodyRightLegColor3
 				}
 				if bodyTorsoColor3 != "" {
-					body["torsoColor3"] = bodyTorsoColor3
+					bodyMap["torsoColor3"] = bodyTorsoColor3
 				}
 			}
 			data, statusCode, err := c.PostWithParams(cmd.Context(), path, params, body)
@@ -135,6 +135,9 @@ func newAvatar2CreateCmd(flags *rootFlags) *cobra.Command {
 					"status":   statusCode,
 					"success":  statusCode >= 200 && statusCode < 300 && (partialFailure == nil || flags.allowPartialFailure),
 				}
+				if flags.agent {
+					envelope["meta"] = map[string]any{"source": "live"}
+				}
 				if partialFailure != nil {
 					envelope["partial_failure"] = partialFailure
 				}
@@ -173,7 +176,11 @@ func newAvatar2CreateCmd(flags *rootFlags) *cobra.Command {
 				if len(filtered) > 0 {
 					var parsed any
 					if err := json.Unmarshal(filtered, &parsed); err == nil {
-						envelope["data"] = parsed
+						if flags.agent {
+							envelope["results"] = parsed
+						} else {
+							envelope["data"] = parsed
+						}
 					}
 				}
 				envelopeJSON, err := json.Marshal(envelope)

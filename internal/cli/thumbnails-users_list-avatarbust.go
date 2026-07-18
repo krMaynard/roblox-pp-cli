@@ -28,7 +28,19 @@ func newThumbnailsUsersListAvatarbustCmd(flags *rootFlags) *cobra.Command {
 			// Bare invocation of a command with required input prints help
 			// instead of pflag's terse "required flag not set" error. Optional-
 			// only read commands fall through so a bare call still executes.
-			if cmd.Flags().NFlag() == 0 && len(args) == 0 && !flags.dryRun {
+			// Machine callers (--json/--agent, which sets asJSON) get a usage
+			// error + exit 2 instead of silent exit-0 help, so an incomplete
+			// invocation is never mistaken for success.
+			if !hasChangedLocalFlags(cmd) && len(args) == 0 && !flags.dryRun {
+				if flags.asJSON {
+					if printErr := printJSONFiltered(cmd.OutOrStdout(), map[string]any{
+						"error": "requires input",
+						"usage": cmd.CommandPath() + " --help",
+					}, flags); printErr != nil {
+						return printErr
+					}
+					return usageErr(fmt.Errorf("%q requires input; run %q for usage", cmd.CommandPath(), cmd.CommandPath()+" --help"))
+				}
 				return cmd.Help()
 			}
 			if !cmd.Flags().Changed("user-ids") && !flags.dryRun {
@@ -60,16 +72,15 @@ func newThumbnailsUsersListAvatarbustCmd(flags *rootFlags) *cobra.Command {
 					return fmt.Errorf("invalid value %q for --%s: must be one of %v", flagFormat, "format", allowedFormat)
 				}
 			}
+			path := "https://thumbnails.roblox.com/v1/users/avatar-bust"
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://thumbnails.roblox.com/v1/users/avatar-bust"
-			params := map[string]string{}
 			if flagUserIds != "" {
-				params["userIds"] = formatCLIParamValue(flagUserIds)
+				path = appendArrayQueryParam(path, "userIds", flagUserIds, "form", true)
 			}
+			params := map[string]string{}
 			if flagIncludeBackground != false {
 				params["includeBackground"] = formatCLIParamValue(flagIncludeBackground)
 			}
@@ -82,7 +93,7 @@ func newThumbnailsUsersListAvatarbustCmd(flags *rootFlags) *cobra.Command {
 			if flagIsCircular != false {
 				params["isCircular"] = formatCLIParamValue(flagIsCircular)
 			}
-			data, prov, err := resolveReadWithStrategy(cmd.Context(), c, flags, "auto", "thumbnails-users", false, path, params, nil, cmd.ErrOrStderr())
+			data, prov, err := resolveReadWithStrategyAndResponsePath(cmd.Context(), c, flags, "auto", "thumbnails-users", false, path, params, nil, "", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -127,7 +138,7 @@ func newThumbnailsUsersListAvatarbustCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 	cmd.Flags().StringVar(&flagUserIds, "user-ids", "", "CSV for the userIds to get avatar headshots")

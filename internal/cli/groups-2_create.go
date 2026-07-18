@@ -24,12 +24,11 @@ func newGroups2CreateCmd(flags *rootFlags) *cobra.Command {
 		Example:     "  roblox-pp-cli groups-2 create",
 		Annotations: map[string]string{"pp:endpoint": "groups-2.create", "pp:method": "POST", "pp:path": "https://groups.roblox.com/v1/groups/create"},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			path := "https://groups.roblox.com/v1/groups/create"
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://groups.roblox.com/v1/groups/create"
 			params := map[string]string{}
 			fields := map[string]string{}
 			fileFields := map[string]string{}
@@ -116,6 +115,9 @@ func newGroups2CreateCmd(flags *rootFlags) *cobra.Command {
 					"status":   statusCode,
 					"success":  statusCode >= 200 && statusCode < 300 && (partialFailure == nil || flags.allowPartialFailure),
 				}
+				if flags.agent {
+					envelope["meta"] = map[string]any{"source": "live"}
+				}
 				if partialFailure != nil {
 					envelope["partial_failure"] = partialFailure
 				}
@@ -154,7 +156,11 @@ func newGroups2CreateCmd(flags *rootFlags) *cobra.Command {
 				if len(filtered) > 0 {
 					var parsed any
 					if err := json.Unmarshal(filtered, &parsed); err == nil {
-						envelope["data"] = parsed
+						if flags.agent {
+							envelope["results"] = parsed
+						} else {
+							envelope["data"] = parsed
+						}
 					}
 				}
 				envelopeJSON, err := json.Marshal(envelope)

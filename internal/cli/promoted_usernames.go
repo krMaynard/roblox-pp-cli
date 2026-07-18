@@ -34,12 +34,17 @@ func newUsernamesPromotedCmd(flags *rootFlags) *cobra.Command {
 			// rather than through resolveRead (GET-only internally); a
 			// body-aware cached read helper is filed as #425 for when a
 			// second store-backed POST-search consumer ships.
-			body := map[string]any{}
+			bodyMap := map[string]any{}
+			var body any = bodyMap
 			if cmd.Flags().Changed("exclude-banned-users") {
-				body["excludeBannedUsers"] = bodyExcludeBannedUsers
+				bodyMap["excludeBannedUsers"] = bodyExcludeBannedUsers
 			}
-			if bodyUsernames != "" {
-				body["usernames"] = cliutil.SplitCSV(bodyUsernames)
+			if cmd.Flags().Changed("usernames") {
+				parsedUsernames, parseErr := cliutil.ParseStringList(bodyUsernames)
+				if parseErr != nil {
+					return fmt.Errorf("parsing --usernames list: %w", parseErr)
+				}
+				bodyMap["usernames"] = parsedUsernames
 			}
 			data, statusCode, err := c.PostWithParams(cmd.Context(), path, params, body)
 
@@ -97,7 +102,7 @@ func newUsernamesPromotedCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 	cmd.Flags().BoolVar(&bodyExcludeBannedUsers, "exclude-banned-users", false, "Whether the response should exclude banned users")

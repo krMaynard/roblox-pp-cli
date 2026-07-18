@@ -59,10 +59,14 @@ func newCatalogSearchPromotedCmd(flags *rootFlags) *cobra.Command {
 			}
 
 			path := "https://catalog.roblox.com/v2/search/items/details"
+			if flagAssetTypeIds != "" {
+				path = appendArrayQueryParam(path, "AssetTypeIds", flagAssetTypeIds, "form", true)
+			}
+			if flagBundleTypeIds != "" {
+				path = appendArrayQueryParam(path, "BundleTypeIds", flagBundleTypeIds, "form", true)
+			}
 			data, prov, err := resolvePaginatedReadWithStrategy(cmd.Context(), c, flags, "auto", "catalog-search", path, map[string]string{
 				"Taxonomy":                  formatCLIParamValue(flagTaxonomy),
-				"AssetTypeIds":              formatCLIParamValue(flagAssetTypeIds),
-				"BundleTypeIds":             formatCLIParamValue(flagBundleTypeIds),
 				"CategoryFilter":            formatCLIParamValue(flagCategoryFilter),
 				"SortAggregation":           formatCLIParamValue(flagSortAggregation),
 				"SortType":                  formatCLIParamValue(flagSortType),
@@ -79,7 +83,7 @@ func newCatalogSearchPromotedCmd(flags *rootFlags) *cobra.Command {
 				"limit":                     formatCLIParamValue(flagLimit),
 				"cursor":                    formatCLIParamValue(flagCursor),
 				"sortOrder":                 formatCLIParamValue(flagSortOrder),
-			}, nil, flagAll, "cursor", "cursor", "limit", "", "", cmd.ErrOrStderr())
+			}, nil, flagAll, "cursor", "cursor", "limit", 10, "", "", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -126,7 +130,7 @@ func newCatalogSearchPromotedCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 	cmd.Flags().StringVar(&flagTaxonomy, "taxonomy", "", "Taxonomy")

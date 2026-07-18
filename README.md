@@ -1,8 +1,8 @@
 # Roblox CLI
 
-Combined CLI for multiple API services
+**Investigate Roblox's fragmented public web data from one agent-friendly CLI.**
 
-Created by [@krMaynard](https://github.com/krMaynard) (Kieran Maynard).
+Query public users, groups, avatars, games, badges, inventory, catalog, and thumbnails across Roblox API hosts. Cross-resource investigation commands and a local SQLite store turn isolated responses into reproducible research workflows.
 
 ## Install
 
@@ -83,6 +83,12 @@ Restart the OpenClaw session or gateway if the newly installed skill is not visi
 
 This CLI ships an [MCPB](https://github.com/modelcontextprotocol/mcpb) bundle — Claude Desktop's standard format for one-click MCP extension installs (no JSON config required).
 
+The bundle reuses your local browser session — set it up first if you haven't:
+
+```bash
+roblox-pp-cli auth login --chrome
+```
+
 To install:
 
 1. Download the `.mcpb` for your platform from the [latest release](https://github.com/mvanhorn/printing-press-library/releases/tag/roblox-current).
@@ -114,29 +120,145 @@ Add to your Claude Desktop config (`~/Library/Application Support/Claude/claude_
 
 </details>
 
+## Authentication
+
+Public lookup commands require no credentials. Some legacy Roblox endpoints require a browser session cookie and CSRF handling; this CLI does not claim that account mutations are available without those protections. Roblox Open Cloud API keys and OAuth are a separate creator-administration surface.
+
 ## Quick Start
 
-### 1. Install
-
-See [Install](#install) above.
-
-### 2. Verify Setup
-
 ```bash
-roblox-pp-cli doctor
+# Check local configuration without making an API request.
+roblox-pp-cli doctor --dry-run
+
+# Fetch a known public user as structured JSON.
+roblox-pp-cli users get 1 --agent
+
+# Build a cross-resource public identity view.
+roblox-pp-cli investigate user 1 --agent
+
 ```
 
-This checks your configuration.
+## Unique Features
 
-### 3. Try Your First Command
+These capabilities aren't available in any other tool for this API.
+
+### Cross-resource investigations
+- **`investigate user`** — Assemble a public Roblox user's identity, avatar, groups, badges, inventory visibility, and thumbnails in one result.
+
+  _Use this when an agent needs broad public context for one Roblox identity rather than a single record._
+
+  ```bash
+  roblox-pp-cli investigate user 1 --agent
+  ```
+- **`investigate group`** — Resolve a Roblox group, its owner, roles, and other public context in one command.
+
+  _Use this for repeatable public ownership and affiliation checks on a Roblox group._
+
+  ```bash
+  roblox-pp-cli investigate group 1 --agent
+  ```
+- **`catalog creator-footprint`** — Summarize a Roblox creator's public games, bundles, and catalog-facing identity in one result.
+
+  _Use this for creator or competitor research that spans more than one catalog endpoint._
+
+  ```bash
+  roblox-pp-cli catalog creator-footprint 1 --agent
+  ```
+- **`ecosystem game`** — Build a game-centered view of public universe details, creator context, media, and related badges.
+
+  _Use this for game or competitor research that spans more than a single universe response._
+
+  ```bash
+  roblox-pp-cli ecosystem game 1534453623 --agent
+  ```
+
+### Local relationship analysis
+- **`network overlap`** — Find shared public groups and relationship records between two locally synced Roblox users.
+
+  _Use this when comparing two Roblox identities and their observable public affiliations._
+
+  ```bash
+  roblox-pp-cli network overlap --user-a 1 --user-b 156 --agent
+  ```
+
+## Recipes
+
+### Narrow a public user response
 
 ```bash
-roblox-pp-cli asset-thumbnail-animated --asset-id 42
+roblox-pp-cli users get 1 --agent --select results.id,results.name,results.displayName
 ```
+
+Return only stable identity fields to conserve agent context.
+
+### Investigate a group
+
+```bash
+roblox-pp-cli investigate group 1 --agent
+```
+
+Resolve public group and owner context together.
+
+### Refresh selected local resources
+
+```bash
+roblox-pp-cli sync --resources users,groups --max-pages 1
+```
+
+Populate a bounded local snapshot for later search and comparison.
 
 ## Usage
 
 Run `roblox-pp-cli --help` for the full command reference and flag list.
+
+## Paths & environment variables
+
+This CLI separates local files into four path kinds:
+
+| Kind | Contents |
+|------|----------|
+| `config` | User-editable settings such as `config.toml` and saved profiles |
+| `data` | Durable local data: `credentials.toml`, `data.db`, cookies, browser-session proof files, and other auth sidecars |
+| `state` | Runtime state such as persisted queries, jobs, and `teach.log` |
+| `cache` | Regenerable HTTP/cache files |
+
+Each kind resolves independently. The ladder is:
+
+1. Per-kind env var: `ROBLOX_CONFIG_DIR`, `ROBLOX_DATA_DIR`, `ROBLOX_STATE_DIR`, or `ROBLOX_CACHE_DIR`
+2. `--home <dir>` for this invocation
+3. `ROBLOX_HOME` for a flat relocated root
+4. XDG env vars: `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`
+5. Platform defaults matching existing installs
+
+For containers and agent sandboxes, prefer a single relocated root:
+
+```bash
+export ROBLOX_HOME=/srv/roblox
+roblox-pp-cli doctor
+```
+
+Under `ROBLOX_HOME=/srv/roblox`, the four dirs resolve to `/srv/roblox/config`, `/srv/roblox/data`, `/srv/roblox/state`, and `/srv/roblox/cache`.
+
+MCP servers do not receive CLI flags from the host. Put relocation in the host `env` block:
+
+```json
+{
+  "mcpServers": {
+    "roblox": {
+      "command": "roblox-pp-mcp",
+      "env": {
+        "ROBLOX_HOME": "/srv/roblox"
+      }
+    }
+  }
+}
+```
+
+Precedence matters in fleets: an ambient per-kind variable such as `ROBLOX_DATA_DIR` overrides an explicit `--home` for that kind. Use `ROBLOX_HOME` or the per-kind variables for durable fleet relocation; treat `--home` as the weaker per-invocation lever.
+
+Relocation is one-way. Unsetting `ROBLOX_HOME` does not move files back to platform defaults, and `doctor` cannot find credentials left under a former root. Move the files manually before unsetting relocation variables.
+
+Existing installs keep working because the platform-default rung matches the legacy layout. On the first auth write, stored secrets leave `config.toml` and are consolidated into `credentials.toml` under the data directory. Run `roblox-pp-cli doctor --fail-on warn` to check path and credential-location warnings in automation.
 
 ## Commands
 
@@ -572,6 +694,23 @@ Manage users
 - **`roblox-pp-cli users list-search`** - Searches for users by keyword.
 
 
+### Self-learning loop
+
+This CLI caches per-question discovery so repeat queries skip the walk and structurally similar queries get answered via entity substitution. The loop also self-captures: every invocation is journaled locally, and failed-flag corrections plus fresh teaches surface as candidates on the next `recall` for confirm/reject judgment. Agents call `recall` before discovery and fire `teach &` after answering. See the `## Automatic learning` section in `SKILL.md` for the full protocol.
+
+- **`roblox-pp-cli recall <query>`** - Look up cached resources for a query before running discovery
+- **`roblox-pp-cli teach`** - Record a query -> resource mapping (silent on success, safe to background with `&`)
+- **`roblox-pp-cli learnings list`** - Inspect taught rows
+- **`roblox-pp-cli learnings forget <query>`** - Undo a teach
+- **`roblox-pp-cli learnings candidates`** - List auto-captured candidates awaiting confirm/reject
+- **`roblox-pp-cli learnings stats`** - Local loop metrics: recall hit rate, teach-to-reuse, playbook resolution, candidate counts
+- **`roblox-pp-cli teach-pattern`** - Install a query/resource template up front
+- **`roblox-pp-cli teach-lookup`** - Add an entity mapping (e.g. country code, team alias) for pattern substitution
+
+Pass `--no-learn` or set `ROBLOX_NO_LEARN=true` to disable the loop for deterministic flows.
+
+The local store's schema version stamp is one-way: once this version of `roblox-pp-cli` opens the database, older binaries refuse it with a version error — upgrade the binary rather than downgrading.
+
 ## Output Formats
 
 ```bash
@@ -599,13 +738,23 @@ This CLI is designed for AI agent consumption:
 - **Pipeable** - `--json` output to stdout, errors to stderr
 - **Filterable** - `--select id,name` returns only fields you need
 - **Previewable** - `--dry-run` shows the request without sending
-- **Explicit retries** - add `--idempotent` to create retries and `--ignore-missing` to delete retries when a no-op success is acceptable
+- **Explicit retries** - add `--idempotent` to create retries and add `--ignore-missing` to delete retries when a no-op success is acceptable
 - **Confirmable** - `--yes` for explicit confirmation of destructive actions
 - **Piped input** - write commands can accept structured input when their help lists `--stdin`
 - **Offline-friendly** - sync/search commands can use the local SQLite store when available
 - **Agent-safe by default** - no colors or formatting unless `--human-friendly` is set
 
-Exit codes: `0` success, `2` usage error, `3` not found, `5` API error, `7` rate limited, `10` config error.
+Exit codes: `0` success, `2` usage error, `3` not found, `4` auth error, `5` API error, `7` rate limited, `10` config error.
+
+## Runtime Endpoint
+
+This CLI resolves endpoint placeholders at runtime, so one installed binary can target different tenants or API versions without regeneration.
+
+Endpoint environment variables:
+- `ROBLOX_COLLECTIBLE_ITEM_ID` resolves `{collectibleItemId}`
+- `ROBLOX_TARGET_USER_ID` resolves `{targetUserId}`
+
+Base URL: `https://users.roblox.com`
 
 ## Health Check
 
@@ -613,19 +762,34 @@ Exit codes: `0` success, `2` usage error, `3` not found, `5` API error, `7` rate
 roblox-pp-cli doctor
 ```
 
-Verifies configuration and connectivity to the API.
+Verifies configuration, credentials, and connectivity to the API.
 
 ## Configuration
 
-Config file: `~/.config/roblox-pp-cli/config.toml`
+Run `roblox-pp-cli doctor` to see the resolved config, data, state, and cache directories. The platform-default config path is `~/.config/roblox-pp-cli/config.toml`; `--home`, `ROBLOX_HOME`, and per-kind env vars can relocate it.
 
 Static request headers can be configured under `headers`; per-command header overrides take precedence.
 
+Environment variables:
+
+| Name | Kind | Required | Description |
+| --- | --- | --- | --- |
+| `ROBLOX_COLLECTIBLEITEMID` | endpoint | Yes |  |
+| `ROBLOX_TARGETUSERID` | endpoint | Yes |  |
+| `ROBLOX_COOKIES` | per_call | Yes | Set to your API credential. |
+
+### agentcookie (optional)
+
+If you use agentcookie to sync secrets across machines, this CLI auto-adopts agentcookie-managed credentials with no extra setup. When the daemon writes to this CLI's config, `roblox-pp-cli doctor` reports `agentcookie: detected` and `auth-status` labels the source as `agentcookie`. Skip this section if you don't use agentcookie - the CLI works the same as any other.
+
 ## Troubleshooting
+**Authentication errors (exit code 4)**
+- Run `roblox-pp-cli doctor` to check credentials
+- Verify the environment variable is set: `echo $ROBLOX_COOKIES`
 **Not found errors (exit code 3)**
 - Check the resource ID is correct
 - Run the `list` command to see available items
 
----
-
-Generated by [CLI Printing Press](https://github.com/mvanhorn/cli-printing-press)
+### API-specific
+- **A command returns HTTP 401 or 403** — Check the Creator Hub endpoint reference; the legacy operation may require Cookie/CSRF auth or an Open Cloud credential and is outside anonymous lookup.
+- **A public GET returns stale data** — Retry with --no-cache to bypass the five-minute response cache.
