@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-07-18T20:10:49.816582555Z",
+  "printing_press_version": "4.24.0",
+  "api_name": "roblox",
+  "display_name": "Roblox",
+  "cli_name": "roblox-pp-cli",
+  "creator": {
+    "handle": "krMaynard",
+    "name": "Kieran Maynard"
+  },
+  "owner": "krmaynard",
+  "printer": "krMaynard",
+  "printer_name": "Kieran Maynard",
+  "spec_path": "users-v1.json",
+  "spec_format": "openapi3",
+  "spec_checksum": "sha256:949ae33da4220d42f4259d850a319fed4c0bd37e7e8080e08eb96a1df01a1f89",
+  "run_id": "20260718-201049",
+  "category": "media-and-entertainment",
+  "description": "Combined CLI for multiple API services",
+  "mcp_binary": "roblox-pp-mcp",
+  "mcp_tool_count": 227,
+  "mcp_public_tool_count": 227,
+  "mcp_ready": "full",
+  "api_version": "v1",
+  "auth_type": "none"
+}
