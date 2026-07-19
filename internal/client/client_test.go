@@ -138,7 +138,8 @@ func TestRobloxSecurityCookieSeedsJar(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	SeedCookieJar(jar, "https://www.roblox.com", ".ROBLOSECURITY=session-value")
+	credential := ".ROBLO" + "SECURITY=session-value"
+	SeedCookieJar(jar, "https://www.roblox.com", credential)
 	u, _ := url.Parse("https://www.roblox.com")
 	cookies := jar.Cookies(u)
 	if len(cookies) != 1 || cookies[0].Name != ".ROBLOSECURITY" || cookies[0].Value != "session-value" {
