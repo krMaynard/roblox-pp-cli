@@ -23,10 +23,13 @@ import (
 	"roblox-pp-cli/internal/config"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
 const BinaryResponseHeader = "X-Printing-Press-Binary-Response"
+
+var ErrPlaceholderCredential = errors.New("auth placeholder credential")
 
 type Client struct {
 	BaseURL    string
@@ -36,6 +39,8 @@ type Client struct {
 	NoCache    bool
 	cacheDir   string
 	limiter    *cliutil.AdaptiveLimiter
+	csrfMu     sync.RWMutex
+	csrfToken  string
 }
 
 // RequestBaseURL returns the base URL used for requests.
@@ -54,23 +59,112 @@ type APIError struct {
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("%s %s returned HTTP %d: %s", e.Method, e.Path, e.StatusCode, e.Body)
+	msg := fmt.Sprintf("%s %s returned HTTP %d", e.Method, e.Path, e.StatusCode)
+	if strings.TrimSpace(e.Body) != "" {
+		msg += ": " + e.Body
+	}
+	return msg
 }
 
+func rejectUnresolvedPathParams(path string, allowedTemplateVars map[string]string) error {
+	for {
+		start := strings.IndexByte(path, '{')
+		if start < 0 {
+			return nil
+		}
+		rest := path[start+1:]
+		end := strings.IndexByte(rest, '}')
+		if end < 0 {
+			return nil
+		}
+		name := rest[:end]
+		if _, ok := allowedTemplateVars[name]; ok {
+			path = rest[end+1:]
+			continue
+		}
+		if isPathPlaceholderName(name) {
+			return fmt.Errorf("unresolved path parameter {%s}", name)
+		}
+		path = rest[end+1:]
+	}
+}
+
+func isPathPlaceholderName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for i, r := range name {
+		if r == '_' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || i > 0 && r >= '0' && r <= '9' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// maxIdleConnsPerHost sizes the keep-alive pool so concurrent sync workers
+// reuse warm connections instead of re-paying the TLS handshake (~0.5s) per
+// request. The rate limiter caps throughput, so simultaneous in-flight
+// connections stay ≈ budget×latency (a handful) regardless of --concurrency;
+// 32 covers any sane worker count with margin.
+const maxIdleConnsPerHost = 32
+
 func newHTTPClient(timeout time.Duration, jar http.CookieJar) *http.Client {
-	return &http.Client{Timeout: timeout, Jar: jar}
+	// Clone (do NOT build a bare &http.Transport{}) so Proxy=ProxyFromEnvironment,
+	// IdleConnTimeout, and dialer keep-alive survive — a bare struct would break
+	// corporate-proxy users (a public-build regression).
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.MaxIdleConnsPerHost = maxIdleConnsPerHost
+	if tr.MaxIdleConns < maxIdleConnsPerHost {
+		tr.MaxIdleConns = maxIdleConnsPerHost
+	}
+	return &http.Client{Timeout: timeout, Jar: jar, Transport: tr}
+}
+
+// RateLimitAuto is the default --rate-limit value: a negative sentinel meaning
+// "auto" — pace by the server's advertised budget (X-Ratelimit-* headers), with
+// an adaptive 429-probe fallback for header-less servers, and NO manual ceiling.
+// A positive value imposes that value as an explicit politeness ceiling; 0
+// disables pacing entirely.
+const RateLimitAuto = -1.0
+
+// defaultAutoStartRate is the conservative pace an auto-mode limiter uses until
+// the first response's rate-limit headers arrive (after which the server's
+// advertised budget governs). Modest so the very first request to an unknown
+// server is polite; headers raise it within one round-trip.
+const defaultAutoStartRate = 2.0
+
+// newRateLimiter maps the user-facing --rate-limit value to a limiter:
+//
+//	< 0 (RateLimitAuto): headers/adaptive govern, no ceiling (the default)
+//	== 0:                pacing disabled (nil limiter)
+//	> 0:                 explicit hard ceiling at that rate
+func newRateLimiter(rateLimit float64) *cliutil.AdaptiveLimiter {
+	if rateLimit < 0 {
+		return cliutil.NewAdaptiveLimiterAuto(defaultAutoStartRate)
+	}
+	return cliutil.NewAdaptiveLimiter(rateLimit) // 0 -> nil (disabled); >0 -> explicit ceiling
 }
 
 func New(cfg *config.Config, timeout time.Duration, rateLimit float64) *Client {
-	homeDir, _ := os.UserHomeDir()
-	cacheDir := filepath.Join(homeDir, ".cache", "roblox-pp-cli", "http")
-	httpClient := newHTTPClient(timeout, nil)
+	cacheDir := ""
+	if dir, err := cliutil.CacheDir(); err == nil {
+		cacheDir = filepath.Join(dir, "http")
+	}
+	cookieJar := LoadCookieJar()
+	// Seed the jar from a session captured via the env var or stored in
+	// credentials but not yet in cookies.json, so the credential rides every
+	// request and net/http absorbs Set-Cookie rotation across the session.
+	if cfg != nil {
+		SeedCookieJar(cookieJar, cfg.BaseURL, cfg.CookieCredential())
+	}
+	httpClient := newHTTPClient(timeout, cookieJar)
 	c := &Client{
 		BaseURL:    strings.TrimRight(cfg.BaseURL, "/"),
 		Config:     cfg,
 		HTTPClient: httpClient,
 		cacheDir:   cacheDir,
-		limiter:    cliutil.NewAdaptiveLimiter(rateLimit),
+		limiter:    newRateLimiter(rateLimit),
 	}
 	// CheckRedirect re-derives auth on each hop. Go's default replays the
 	// original Authorization header verbatim, which breaks nonce-bound
@@ -88,20 +182,10 @@ func New(cfg *config.Config, timeout time.Duration, rateLimit float64) *Client {
 			// "Moved Permanently" body back to the caller.
 			return errors.New("stopped after 10 redirects")
 		}
-		// Same-host gate mirrors Go's shouldCopyHeaderOnRedirect: a
-		// cross-domain 3xx (open redirect or partner handoff) must not
-		// receive the auth credential, even though we are inside
-		// CheckRedirect where Go's automatic stripping has already run.
-		if req.URL.Host == via[0].URL.Host {
-			if h, err := c.authHeader(req.Context()); err == nil && h != "" {
-				req.Header.Set("Authorization", h)
-			}
-		} else {
-			// Cross-host hop: Go strips standard auth headers (Authorization,
-			// Cookie) but not custom ones, so a custom API-key header would be
-			// forwarded verbatim to the redirect target. Delete it explicitly.
-			req.Header.Del("Authorization")
-		}
+		// Cookie-auth redirects: Go's http.Client + http.CookieJar handle
+		// cookie carriage on 3xx hops natively. Setting the Cookie header
+		// manually here would double the jar's cookies on the redirected
+		// request.
 		return nil
 	}
 	return c
@@ -135,6 +219,10 @@ func (c *Client) GetWithHeaders(ctx context.Context, path string, params map[str
 	return result, err
 }
 
+func (c *Client) GetWithHeadersValues(ctx context.Context, path string, params url.Values, headers map[string]string) (json.RawMessage, error) {
+	return c.GetWithHeaders(ctx, pathWithQueryValues(path, params), nil, headers)
+}
+
 // GetNoCache issues a GET that bypasses the cache read for this call only,
 // then refreshes the cache with the fresh response on success. Use for
 // polling-until-terminal patterns where every call must reflect current
@@ -158,6 +246,10 @@ func (c *Client) GetWithHeadersNoCache(ctx context.Context, path string, params 
 		c.writeCache(path, params, result)
 	}
 	return result, err
+}
+
+func (c *Client) GetWithHeadersNoCacheValues(ctx context.Context, path string, params url.Values, headers map[string]string) (json.RawMessage, error) {
+	return c.GetWithHeadersNoCache(ctx, pathWithQueryValues(path, params), nil, headers)
 }
 
 func (c *Client) responseCacheEnabled(binaryResponse bool) bool {
@@ -193,6 +285,12 @@ func binaryResponseHeaderValue(headers map[string]string) (bool, bool) {
 }
 
 func (c *Client) validateCachedRequestAuth(ctx context.Context) error {
+	if c == nil || c.Config == nil {
+		return nil
+	}
+	if authHeaderLooksLikePlaceholderCredential(c.Config.AuthHeader()) {
+		return authPlaceholderCredentialError(c.Config)
+	}
 	return nil
 }
 
@@ -214,16 +312,42 @@ func (c *Client) cacheKey(path string, params map[string]string) string {
 			key += "|config_path=" + c.Config.Path
 		}
 	}
-	paramKeys := make([]string, 0, len(params))
-	for k := range params {
-		paramKeys = append(paramKeys, k)
+	if len(params) > 0 {
+		query := url.Values{}
+		for k, v := range params {
+			query.Set(k, v)
+		}
+		key += "|query=" + query.Encode()
 	}
-	sort.Strings(paramKeys)
-	for _, k := range paramKeys {
-		key += k + "=" + params[k]
+	// Include resolved template-var values in the cache identity so two
+	// tenants (different SHOPIFY_SHOP) never collide on the same path, and
+	// flipping a value back to unset misses the warm cache and surfaces
+	// the actionable error from buildURL instead of returning stale data.
+	if c.Config != nil {
+		for _, name := range []string{
+			"collectibleItemId",
+			"targetUserId",
+		} {
+			key += "|" + name + "=" + c.Config.TemplateVars[name]
+		}
 	}
 	h := sha256.Sum256([]byte(key))
 	return hex.EncodeToString(h[:8])
+}
+
+func pathWithQueryValues(path string, params url.Values) string {
+	if len(params) == 0 {
+		return path
+	}
+	encoded := params.Encode()
+	if encoded == "" {
+		return path
+	}
+	separator := "?"
+	if strings.Contains(path, "?") {
+		separator = "&"
+	}
+	return path + separator + encoded
 }
 
 func (c *Client) readCache(path string, params map[string]string) (json.RawMessage, bool) {
@@ -232,7 +356,7 @@ func (c *Client) readCache(path string, params map[string]string) (json.RawMessa
 	if err != nil || time.Since(info.ModTime()) > 5*time.Minute {
 		return nil, false
 	}
-	data, err := os.ReadFile(cacheFile)
+	data, err := os.ReadFile(filepath.Clean(cacheFile)) // #nosec G304 -- app-derived cache path from sha256 cache key.
 	if err != nil {
 		return nil, false
 	}
@@ -240,9 +364,9 @@ func (c *Client) readCache(path string, params map[string]string) (json.RawMessa
 }
 
 func (c *Client) writeCache(path string, params map[string]string, data json.RawMessage) {
-	os.MkdirAll(c.cacheDir, 0o700)
+	_ = os.MkdirAll(c.cacheDir, 0o700)
 	cacheFile := filepath.Join(c.cacheDir, c.cacheKey(path, params)+".json")
-	os.WriteFile(cacheFile, []byte(data), 0o600)
+	_ = os.WriteFile(cacheFile, []byte(data), 0o600)
 }
 
 // invalidateCache wholesale-removes the cache directory so the next read
@@ -348,6 +472,14 @@ func (c *Client) PutWithHeaders(ctx context.Context, path string, body any, head
 func (c *Client) PutWithParamsAndHeaders(ctx context.Context, path string, params map[string]string, body any, headers map[string]string) (json.RawMessage, int, error) {
 	return c.do(ctx, "PUT", path, params, body, headers)
 }
+
+func (c *Client) PutQueryWithParams(ctx context.Context, path string, params map[string]string, body any) (json.RawMessage, int, error) {
+	return c.doRead(ctx, "PUT", path, params, body, nil)
+}
+
+func (c *Client) PutQueryWithParamsAndHeaders(ctx context.Context, path string, params map[string]string, body any, headers map[string]string) (json.RawMessage, int, error) {
+	return c.doRead(ctx, "PUT", path, params, body, headers)
+}
 func (c *Client) PutMultipart(ctx context.Context, path string, fields map[string]string, fileFields map[string]string) (json.RawMessage, int, error) {
 	return c.do(ctx, "PUT", path, nil, multipartRequestBody{Fields: fields, FileFields: fileFields}, nil)
 }
@@ -362,6 +494,14 @@ func (c *Client) PutMultipartWithHeaders(ctx context.Context, path string, field
 
 func (c *Client) PutMultipartWithParamsAndHeaders(ctx context.Context, path string, params map[string]string, fields map[string]string, fileFields map[string]string, headers map[string]string) (json.RawMessage, int, error) {
 	return c.do(ctx, "PUT", path, params, multipartRequestBody{Fields: fields, FileFields: fileFields}, headers)
+}
+
+func (c *Client) PutQueryMultipartWithParams(ctx context.Context, path string, params map[string]string, fields map[string]string, fileFields map[string]string) (json.RawMessage, int, error) {
+	return c.doRead(ctx, "PUT", path, params, multipartRequestBody{Fields: fields, FileFields: fileFields}, nil)
+}
+
+func (c *Client) PutQueryMultipartWithParamsAndHeaders(ctx context.Context, path string, params map[string]string, fields map[string]string, fileFields map[string]string, headers map[string]string) (json.RawMessage, int, error) {
+	return c.doRead(ctx, "PUT", path, params, multipartRequestBody{Fields: fields, FileFields: fileFields}, headers)
 }
 
 func (c *Client) Patch(ctx context.Context, path string, body any) (json.RawMessage, int, error) {
@@ -379,6 +519,14 @@ func (c *Client) PatchWithHeaders(ctx context.Context, path string, body any, he
 func (c *Client) PatchWithParamsAndHeaders(ctx context.Context, path string, params map[string]string, body any, headers map[string]string) (json.RawMessage, int, error) {
 	return c.do(ctx, "PATCH", path, params, body, headers)
 }
+
+func (c *Client) PatchQueryWithParams(ctx context.Context, path string, params map[string]string, body any) (json.RawMessage, int, error) {
+	return c.doRead(ctx, "PATCH", path, params, body, nil)
+}
+
+func (c *Client) PatchQueryWithParamsAndHeaders(ctx context.Context, path string, params map[string]string, body any, headers map[string]string) (json.RawMessage, int, error) {
+	return c.doRead(ctx, "PATCH", path, params, body, headers)
+}
 func (c *Client) PatchMultipart(ctx context.Context, path string, fields map[string]string, fileFields map[string]string) (json.RawMessage, int, error) {
 	return c.do(ctx, "PATCH", path, nil, multipartRequestBody{Fields: fields, FileFields: fileFields}, nil)
 }
@@ -393,6 +541,14 @@ func (c *Client) PatchMultipartWithHeaders(ctx context.Context, path string, fie
 
 func (c *Client) PatchMultipartWithParamsAndHeaders(ctx context.Context, path string, params map[string]string, fields map[string]string, fileFields map[string]string, headers map[string]string) (json.RawMessage, int, error) {
 	return c.do(ctx, "PATCH", path, params, multipartRequestBody{Fields: fields, FileFields: fileFields}, headers)
+}
+
+func (c *Client) PatchQueryMultipartWithParams(ctx context.Context, path string, params map[string]string, fields map[string]string, fileFields map[string]string) (json.RawMessage, int, error) {
+	return c.doRead(ctx, "PATCH", path, params, multipartRequestBody{Fields: fields, FileFields: fileFields}, nil)
+}
+
+func (c *Client) PatchQueryMultipartWithParamsAndHeaders(ctx context.Context, path string, params map[string]string, fields map[string]string, fileFields map[string]string, headers map[string]string) (json.RawMessage, int, error) {
+	return c.doRead(ctx, "PATCH", path, params, multipartRequestBody{Fields: fields, FileFields: fileFields}, headers)
 }
 
 type multipartRequestBody struct {
@@ -520,14 +676,31 @@ func (c *Client) doInternal(ctx context.Context, method, path string, params map
 	if !readOnlyIntent && isMutatingVerb(method) && cliutil.IsVerifyEnv() && !cliutil.IsVerifyLiveHTTPEnv() {
 		return verifyShortCircuitEnvelope(method, path), http.StatusOK, nil
 	}
+	if err := rejectUnresolvedPathParams(path, templateVarEnvNames); err != nil {
+		return nil, 0, err
+	}
+	// EndpointTemplateVars are declared in the spec — resolve {placeholder}
+	// markers in BaseURL (and, for non-proxy clients, the request path)
+	// against env-backed Config.TemplateVars. Done once at the top of every
+	// request so a missing env var surfaces an actionable error instead of
+	// quietly sending a literal "{shop}" to the API.
+	var endpointVars map[string]string
+	if c.Config != nil {
+		endpointVars = c.Config.TemplateVars
+	}
 	// Resource and endpoint BaseURL overrides, plus absolute endpoint paths,
-	// flow through as absolute paths (https:// or http://). Skip the
-	// c.BaseURL concat for those calls.
+	// flow through as absolute paths (https:// or http://). buildURL still
+	// substitutes any {placeholder} markers, but the relative-path concat with
+	// c.BaseURL must be skipped for absolute paths.
 	var targetURL string
+	var urlErr error
 	if isAbsoluteURL(path) {
-		targetURL = path
+		targetURL, urlErr = buildURL("", path, endpointVars)
 	} else {
-		targetURL = c.BaseURL + path
+		targetURL, urlErr = buildURL(c.BaseURL, path, endpointVars)
+	}
+	if urlErr != nil {
+		return nil, 0, urlErr
 	}
 
 	var bodyBytes []byte
@@ -564,7 +737,11 @@ func (c *Client) doInternal(ctx context.Context, method, path string, params map
 		return c.dryRun(method, targetURL, path, params, bodyBytes, headerOverrides, authHeader)
 	}
 
-	const maxRetries = 3
+	maxRetries := clientMaxRetries()
+	// Retry only methods that are safe to replay after an ambiguous transport
+	// failure or server error; a write may already have committed remotely.
+	canRetryAmbiguousFailure := readOnlyIntent || method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions
+	csrfRetried := false
 	var lastErr error
 
 	for attempt := 0; attempt <= maxRetries; attempt++ {
@@ -594,7 +771,15 @@ func (c *Client) doInternal(ctx context.Context, method, path string, params map
 		}
 
 		if authHeader != "" {
-			req.Header.Set("Authorization", authHeader)
+			// Cookie-auth: the cookie jar is the sole source of outbound
+			// cookies. New() loads it from cookies.json and seeds it from
+			// the env-var / credentials session via SeedCookieJar, so every
+			// cookie source flows through the jar. net/http's Client.send
+			// calls jar.Cookies + AddCookie for each cookie, which
+			// concatenates without dedup; a manual req.Header.Set here would
+			// ship every session cookie twice and trip upstream WAFs.
+			// authHeader is read only by the dry-run / signing paths above;
+			// intentionally not consumed on the live wire here.
 		}
 		if c.Config != nil {
 			for k, v := range c.Config.Headers {
@@ -605,12 +790,25 @@ func (c *Client) doInternal(ctx context.Context, method, path string, params map
 		for k, v := range headerOverrides {
 			req.Header.Set(k, v)
 		}
+		if !canRetryAmbiguousFailure && req.Header.Get("X-CSRF-Token") == "" {
+			c.csrfMu.RLock()
+			req.Header.Set("X-CSRF-Token", c.csrfToken)
+			c.csrfMu.RUnlock()
+		}
 		binaryResponse := strings.EqualFold(req.Header.Get(BinaryResponseHeader), "true")
 		if binaryResponse {
 			req.Header.Del(BinaryResponseHeader)
 		}
 		if req.Header.Get("User-Agent") == "" {
-			req.Header.Set("User-Agent", "roblox-pp-cli/v1")
+			// Browser-shaped UA: synthetic specs and cookie/composed/
+			// session_handshake auth almost always target website-itself
+			// origins whose WAFs (Wordfence, Imperva, Akamai bot-mode,
+			// DataDome, Cloudflare bot-fight) bucket the script-shaped
+			// `<cli>-pp-cli/<version>` string as a bot and answer with
+			// empty 5xx or a challenge. RequiredHeaders or per-endpoint
+			// headerOverrides still win, and any caller that wants the
+			// CLI-flavored UA can set it on the request explicitly.
+			req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36")
 		}
 		// Go's net/http omits Accept by default; browsers, curl, and other
 		// stdlibs always send it. Fingerprint-checking WAFs (Imperva, Akamai,
@@ -637,13 +835,33 @@ func (c *Client) doInternal(ctx context.Context, method, path string, params map
 				return nil, 0, ctxErr
 			}
 			lastErr = fmt.Errorf("%s %s: %w", method, c.displayURL(path, authHeader), c.maskError(err, authHeader))
-			continue
+			// Transient network failure (connection reset, DNS blip, request
+			// timeout). Back off before retrying — same exponential schedule as
+			// the 5xx path below — so a brief outage does not burn every attempt
+			// in a tight loop. ctx cancellation breaks out of the wait at once.
+			if attempt < maxRetries && canRetryAmbiguousFailure {
+				wait := time.Duration(math.Pow(2, float64(attempt))) * time.Second
+				fmt.Fprintf(os.Stderr, "network error (%v), retrying in %s (attempt %d/%d)\n", c.maskError(err, authHeader), wait, attempt+1, maxRetries)
+				if serr := sleepContext(ctx, wait); serr != nil {
+					return nil, 0, serr
+				}
+				continue
+			}
+			return nil, 0, lastErr
 		}
 
 		respBody, err := io.ReadAll(resp.Body)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if err != nil {
 			return nil, 0, fmt.Errorf("reading response: %w", err)
+		}
+
+		// Pace to the server-advertised budget when it ships rate-limit
+		// headers (every response, success or 429). This takes priority over
+		// the blind adaptive ramp/halve, which only governs header-less
+		// servers and the very first request of a session.
+		if remaining, resetAt, ok := cliutil.ParseRateLimitHeaders(resp.Header); ok {
+			c.limiter.ObserveHeaders(remaining, resetAt)
 		}
 
 		// Success
@@ -677,8 +895,22 @@ func (c *Client) doInternal(ctx context.Context, method, path string, params map
 			Body:       c.maskCredentialText(truncateBody(respBody), authHeader),
 		}
 
+		// Roblox returns a fresh CSRF token on the first authenticated mutation
+		// attempt. That 403 is a rejection, so replaying the same request once
+		// with the returned token cannot duplicate a committed mutation.
+		if !canRetryAmbiguousFailure && resp.StatusCode == http.StatusForbidden && !csrfRetried {
+			if token := strings.TrimSpace(resp.Header.Get("X-CSRF-Token")); token != "" {
+				c.csrfMu.Lock()
+				c.csrfToken = token
+				c.csrfMu.Unlock()
+				csrfRetried = true
+				attempt-- // CSRF negotiation is separate from transient retries.
+				continue
+			}
+		}
+
 		// Rate limited - adjust adaptive limiter and retry
-		if resp.StatusCode == 429 && attempt < maxRetries {
+		if resp.StatusCode == 429 && attempt < maxRetries && canRetryAmbiguousFailure {
 			c.limiter.OnRateLimit()
 			wait := cliutil.RetryAfter(resp)
 			fmt.Fprintf(os.Stderr, "rate limited, waiting %s (attempt %d/%d, rate adjusted to %.1f req/s)\n", wait, attempt+1, maxRetries, c.limiter.Rate())
@@ -690,7 +922,7 @@ func (c *Client) doInternal(ctx context.Context, method, path string, params map
 		}
 
 		// Server error - retry with backoff
-		if resp.StatusCode >= 500 && attempt < maxRetries {
+		if resp.StatusCode >= 500 && attempt < maxRetries && canRetryAmbiguousFailure {
 			wait := time.Duration(math.Pow(2, float64(attempt))) * time.Second
 			fmt.Fprintf(os.Stderr, "server error %d, retrying in %s (attempt %d/%d)\n", resp.StatusCode, wait, attempt+1, maxRetries)
 			if err := sleepContext(ctx, wait); err != nil {
@@ -741,7 +973,7 @@ func (c *Client) dryRun(method, targetURL, path string, params map[string]string
 		}
 	}
 	if authHeader != "" {
-		fmt.Fprintf(os.Stderr, "  %s: %s\n", "Authorization", maskToken(authHeader))
+		fmt.Fprintf(os.Stderr, "  %s: %s\n", "Cookie", maskToken(authHeader))
 	}
 	fmt.Fprintf(os.Stderr, "\n(dry run - no request sent)\n")
 	return json.RawMessage(`{"dry_run": true}`), 0, nil
@@ -759,7 +991,67 @@ func (c *Client) authHeader(ctx context.Context) (string, error) {
 		return "", nil
 	}
 	authHeader := c.Config.AuthHeader()
+	if authHeaderLooksLikePlaceholderCredential(authHeader) {
+		return "", authPlaceholderCredentialError(c.Config)
+	}
 	return authHeader, nil
+}
+
+func authHeaderLooksLikePlaceholderCredential(header string) bool {
+	if scheme, encoded, ok := strings.Cut(strings.TrimSpace(header), " "); ok && strings.EqualFold(scheme, "Basic") {
+		encoded = strings.TrimSpace(encoded)
+		decoded, err := base64.StdEncoding.DecodeString(encoded)
+		if err == nil && authHeaderLooksLikePlaceholderCredential(string(decoded)) {
+			return true
+		}
+	}
+	if !strings.Contains(header, "<") && !strings.Contains(header, "YOUR_TOKEN_HERE") && !strings.Contains(header, "your-token") && !strings.Contains(header, "your-key") {
+		return false
+	}
+	for _, field := range strings.Fields(header) {
+		field = strings.Trim(field, `"'`)
+		if idx := strings.LastIndex(field, "="); idx >= 0 {
+			field = field[idx+1:]
+		}
+		if idx := strings.Index(field, ":"); idx >= 0 {
+			if looksLikeCredentialPlaceholder(field[:idx]) || looksLikeCredentialPlaceholder(field[idx+1:]) {
+				return true
+			}
+		}
+		if looksLikeCredentialPlaceholder(field) {
+			return true
+		}
+	}
+	return looksLikeCredentialPlaceholder(header)
+}
+
+func looksLikeCredentialPlaceholder(value string) bool {
+	value = strings.Trim(strings.TrimSpace(value), `"'`)
+	switch value {
+	case "<your-token>", "<your-key>", "<paste-your-key>", "YOUR_TOKEN_HERE", "your-token-here":
+		return true
+	}
+	if len(value) < 3 || value[0] != '<' || value[len(value)-1] != '>' {
+		return false
+	}
+	for _, r := range value[1 : len(value)-1] {
+		if r != '_' && (r < 'A' || r > 'Z') {
+			return false
+		}
+	}
+	return true
+}
+
+func authPlaceholderCredentialError(cfg *config.Config) error {
+	return authPlaceholderCredentialErrorWithSetup(cfg, "export ROBLOX_COOKIES=<your-token> or roblox-pp-cli auth set-token <token>")
+}
+
+func authPlaceholderCredentialErrorWithSetup(cfg *config.Config, setup string) error {
+	location := "config file"
+	if cfg != nil && cfg.Path != "" {
+		location = cfg.Path
+	}
+	return fmt.Errorf("%w configured in %s; set a real token with: %s", ErrPlaceholderCredential, location, setup)
 }
 
 // isAbsoluteURL reports whether path is already a full URL. Resource or
@@ -933,6 +1225,10 @@ func (c *Client) maskCredentialText(text string, extraCredentials ...string) str
 	if c != nil && c.Config != nil {
 		addCredential(c.Config.AuthHeaderVal)
 		addCredential(c.Config.AuthHeader())
+		addCredential(c.Config.AccessToken)
+		addCredential(c.Config.RefreshToken)
+		addCredential(c.Config.ClientSecret)
+		addCredential(c.Config.RobloxCookies)
 	}
 	sort.SliceStable(masks, func(i, j int) bool {
 		return len(masks[i].needle) > len(masks[j].needle)
@@ -950,4 +1246,11 @@ func truncateBody(b []byte) string {
 		return string(b)
 	}
 	return strings.ToValidUTF8(string(b[:maxBytes]), "") + "..."
+}
+
+func clientMaxRetries() int {
+	if cliutil.IsVerifyEnv() || cliutil.IsDogfoodEnv() {
+		return 0
+	}
+	return 3
 }

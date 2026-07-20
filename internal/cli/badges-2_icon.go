@@ -11,7 +11,7 @@ func newBadges2IconCmd(flags *rootFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "icon",
 		Short:       "Create icon for badges 2",
-		Annotations: map[string]string{"mcp:read-only": "true"},
+		Annotations: map[string]string{"mcp:read-only": "true", "pp:typed-exit-codes": "0,2"},
 		RunE:        parentNoSubcommandRunE(flags),
 	}
 

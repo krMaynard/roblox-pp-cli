@@ -11,7 +11,7 @@ func newGames2MediaCmd(flags *rootFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "media",
 		Short:       "Get media for games 2",
-		Annotations: map[string]string{"mcp:read-only": "true"},
+		Annotations: map[string]string{"mcp:read-only": "true", "pp:typed-exit-codes": "0,2"},
 		RunE:        parentNoSubcommandRunE(flags),
 	}
 

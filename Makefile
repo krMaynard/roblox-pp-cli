@@ -1,7 +1,9 @@
 .PHONY: build test lint install clean
 
+BIN_EXT := $(if $(filter windows,$(shell go env GOOS)),.exe,)
+
 build:
-	go build -o bin/roblox-pp-cli ./cmd/roblox-pp-cli
+	go build -o bin/roblox-pp-cli$(BIN_EXT) ./cmd/roblox-pp-cli
 
 test:
 	go test ./...
@@ -16,7 +18,7 @@ clean:
 	rm -rf bin/
 
 build-mcp:
-	go build -o bin/roblox-pp-mcp ./cmd/roblox-pp-mcp
+	go build -o bin/roblox-pp-mcp$(BIN_EXT) ./cmd/roblox-pp-mcp
 
 install-mcp:
 	go install ./cmd/roblox-pp-mcp

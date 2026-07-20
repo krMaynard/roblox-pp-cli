@@ -14,10 +14,18 @@
   "spec_source": "official",
   "category": "media-and-entertainment",
   "auth": {
-    "type": "none",
-    "header": "",
+    "type": "cookie",
+    "header": "Cookie",
     "format": "",
-    "env_vars": null
+    "env_vars": [
+      "ROBLOX_COOKIES"
+    ],
+    "in": "cookie",
+    "cookie_domain": ".roblox.com",
+    "cookies": [
+      ".ROBLOSECURITY"
+    ],
+    "login_url": "https://www.roblox.com/login"
   },
   "config": {
     "format": "toml",
@@ -276,7 +284,7 @@
             "Avatar"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "create-setbodycolors": {
           "method": "POST",
@@ -355,7 +363,7 @@
             "Avatar"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "create-setplayeravatartype": {
           "method": "POST",
@@ -388,7 +396,7 @@
             "Avatar"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "create-setscales": {
           "method": "POST",
@@ -467,7 +475,7 @@
             "Avatar"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "list": {
           "method": "GET",
@@ -483,7 +491,7 @@
             "Avatar"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "list-metadata": {
           "method": "GET",
@@ -578,7 +586,7 @@
             "AvatarV2"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "create-setwearingassets": {
           "method": "POST",
@@ -606,7 +614,7 @@
             "AvatarV2"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "get": {
           "method": "GET",
@@ -643,7 +651,7 @@
             "AvatarV2"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "get-users": {
           "method": "GET",
@@ -752,7 +760,7 @@
             "AvatarV2"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         }
       }
     },
@@ -961,7 +969,7 @@
             "OutfitsV2"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "update": {
           "method": "PATCH",
@@ -1176,7 +1184,7 @@
             "OutfitsV2"
           ],
           "pagination": null,
-          "no_auth": true,
+          "no_auth": false,
           "id_field": "id"
         }
       }
@@ -1534,7 +1542,7 @@
             "Badges"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         }
       },
       "sub_resources": {
@@ -1616,7 +1624,7 @@
             "BadgeAwards"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         }
       }
     },
@@ -1807,7 +1815,7 @@
             "Batch"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         }
       }
     },
@@ -1870,7 +1878,7 @@
             "AccountInformation"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "list": {
           "method": "GET",
@@ -1886,7 +1894,7 @@
             "AccountInformation"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         }
       }
     },
@@ -1992,7 +2000,7 @@
           ],
           "pagination": null,
           "response_path": "data",
-          "no_auth": true,
+          "no_auth": false,
           "id_field": "id"
         }
       }
@@ -2777,7 +2785,7 @@
             "Collections"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "delete": {
           "method": "DELETE",
@@ -2822,7 +2830,7 @@
             "Collections"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         }
       }
     },
@@ -2855,7 +2863,7 @@
             "AccountInformation"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "list": {
           "method": "GET",
@@ -2871,7 +2879,7 @@
             "AccountInformation"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         }
       }
     },
@@ -3005,7 +3013,7 @@
             "Currency"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         }
       }
     },
@@ -3050,7 +3058,7 @@
             "Favorites"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "create-users": {
           "method": "POST",
@@ -3089,7 +3097,7 @@
             "Favorites"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "delete": {
           "method": "DELETE",
@@ -3128,7 +3136,7 @@
             "Favorites"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "delete-users": {
           "method": "DELETE",
@@ -3167,7 +3175,7 @@
             "Favorites"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "get": {
           "method": "GET",
@@ -3506,7 +3514,7 @@
             "FeaturedContent"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "delete": {
           "method": "DELETE",
@@ -3543,7 +3551,7 @@
             "FeaturedContent"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "list": {
           "method": "GET",
@@ -5094,7 +5102,7 @@
             "AccountInformation"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "list": {
           "method": "GET",
@@ -5110,7 +5118,7 @@
             "AccountInformation"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         }
       }
     },
@@ -5251,7 +5259,7 @@
             "Groups"
           ],
           "pagination": null,
-          "no_auth": true,
+          "no_auth": false,
           "id_field": "id"
         },
         "create-policies": {
@@ -5281,7 +5289,7 @@
           ],
           "pagination": null,
           "response_path": "groups",
-          "no_auth": true,
+          "no_auth": false,
           "id_field": "groupId"
         },
         "get": {
@@ -5495,7 +5503,7 @@
             "Groups"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         }
       },
       "sub_resources": {
@@ -9148,7 +9156,7 @@
             "PrimaryGroup"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "delete": {
           "method": "DELETE",
@@ -9164,7 +9172,7 @@
             "PrimaryGroup"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "list": {
           "method": "GET",
@@ -9181,7 +9189,7 @@
           ],
           "pagination": null,
           "response_path": "data",
-          "no_auth": true,
+          "no_auth": false,
           "id_field": "id"
         }
       }
@@ -9356,7 +9364,7 @@
             "InventoryV2"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         }
       }
     },
@@ -10184,7 +10192,7 @@
             "Friends"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "get": {
           "method": "GET",
@@ -10212,7 +10220,7 @@
             "Friends"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "list": {
           "method": "GET",
@@ -10228,7 +10236,7 @@
             "Friends"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "list-friends": {
           "method": "GET",
@@ -10295,7 +10303,7 @@
             "has_more_field": ""
           },
           "response_path": "data",
-          "no_auth": true,
+          "no_auth": false,
           "id_field": "id"
         },
         "list-newfriendrequests": {
@@ -10312,7 +10320,7 @@
             "Friends"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "list-trustedfriends": {
           "method": "GET",
@@ -10328,7 +10336,7 @@
             "Friends"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "list-trustedfriends-2": {
           "method": "GET",
@@ -10385,7 +10393,7 @@
             "has_more_field": ""
           },
           "response_path": "data",
-          "no_auth": true
+          "no_auth": false
         }
       }
     },
@@ -10637,7 +10645,7 @@
           ],
           "pagination": null,
           "response_path": "userPresences",
-          "no_auth": true
+          "no_auth": false
         }
       }
     },
@@ -11053,7 +11061,7 @@
             "Avatar"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "list-avatar3d": {
           "method": "GET",
@@ -11425,7 +11433,7 @@
           ],
           "pagination": null,
           "response_path": "topics",
-          "no_auth": true
+          "no_auth": false
         }
       }
     },
@@ -11686,7 +11694,7 @@
           ],
           "pagination": null,
           "response_path": "followings",
-          "no_auth": true,
+          "no_auth": false,
           "id_field": "userId"
         },
         "list": {
@@ -11703,7 +11711,7 @@
             "Friends"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "list-trustedfriendrequests": {
           "method": "GET",
@@ -11719,7 +11727,7 @@
             "Friends"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         }
       },
       "sub_resources": {
@@ -11812,7 +11820,7 @@
           ],
           "pagination": null,
           "response_path": "data",
-          "no_auth": true,
+          "no_auth": false,
           "id_field": "id"
         }
       }
@@ -11856,7 +11864,7 @@
           ],
           "pagination": null,
           "response_path": "data",
-          "no_auth": true,
+          "no_auth": false,
           "id_field": "id"
         },
         "get": {
@@ -11902,7 +11910,7 @@
             "Users"
           ],
           "pagination": null,
-          "no_auth": true,
+          "no_auth": false,
           "id_field": "id"
         },
         "list-authenticated": {
@@ -11919,7 +11927,7 @@
             "Users"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "list-authenticated-2": {
           "method": "GET",
@@ -11935,7 +11943,7 @@
             "Users"
           ],
           "pagination": null,
-          "no_auth": true
+          "no_auth": false
         },
         "list-authenticated-3": {
           "method": "GET",
@@ -11952,7 +11960,7 @@
           ],
           "pagination": null,
           "response_path": "roles",
-          "no_auth": true
+          "no_auth": false
         },
         "list-search": {
           "method": "GET",

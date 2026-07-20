@@ -12,7 +12,7 @@ func newMyCmd(flags *rootFlags) *cobra.Command {
 		Use:         "my",
 		Short:       "List, get, and create my",
 		Hidden:      true,
-		Annotations: map[string]string{"mcp:read-only": "true"},
+		Annotations: map[string]string{"mcp:read-only": "true", "pp:typed-exit-codes": "0,2"},
 		RunE:        parentNoSubcommandRunE(flags),
 	}
 

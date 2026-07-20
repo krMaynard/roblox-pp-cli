@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -19,14 +20,15 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 	"roblox-pp-cli/internal/cli"
 	"roblox-pp-cli/internal/client"
+	"roblox-pp-cli/internal/cliutil"
 	"roblox-pp-cli/internal/config"
+	"roblox-pp-cli/internal/learn"
+	"roblox-pp-cli/internal/mcp/bound"
 	"roblox-pp-cli/internal/mcp/cobratree"
 	"roblox-pp-cli/internal/store"
 )
 
 const (
-	mcpToolResultMaxBytes = 60000
-	mcpToolResultMaxItems = 50
 	// MCP hosts can fan out tool calls faster than a human CLI session.
 	// Keep them on the same polite-client limiter path instead of disabling
 	// pacing with rate=0; users can still tune human CLI calls with --rate-limit.
@@ -38,6 +40,8 @@ func RegisterTools(s *server.MCPServer) {
 	// Code-orchestration mode — the full surface is covered by two tools
 	// (<api>_search + <api>_execute). Endpoint-mirror tools are suppressed.
 	RegisterCodeOrchestrationTools(s)
+	// Intent tools — higher-level compositions declared in the spec or lifted from recipes.
+	RegisterIntents(s)
 	// Search tool — faster than iterating list endpoints for finding specific items
 	s.AddTool(
 		mcplib.NewTool("search",
@@ -53,7 +57,7 @@ func RegisterTools(s *server.MCPServer) {
 	s.AddTool(
 		mcplib.NewTool("sql",
 			mcplib.WithDescription("Run read-only SQL against local database. Use for ad-hoc analysis, aggregations, and joins across synced resources. Requires sync first."),
-			mcplib.WithString("query", mcplib.Required(), mcplib.Description("SQL query (SELECT or WITH...SELECT). Synced records live in resources(resource_type, id, data); filter by resource_type and use json_extract on data, e.g. SELECT json_extract(data,'$.name') FROM resources WHERE resource_type='items'.")),
+			mcplib.WithString("query", mcplib.Required(), mcplib.Description("SQL query (SELECT or WITH...SELECT). Synced records live in resources(resource_type, id, data); filter by resource_type and use json_extract on data, e.g. SELECT json_extract(data,'$.name') FROM resources WHERE resource_type='asset-thumbnail-animated'.")),
 			mcplib.WithReadOnlyHintAnnotation(true),
 			mcplib.WithDestructiveHintAnnotation(false),
 		),
@@ -82,8 +86,16 @@ type mcpParamBinding struct {
 	Location           string
 	BodyPath           []string
 	Format             string
+	QueryArray         bool
+	QueryStyle         string
+	QueryExplode       bool
 	RequestContentType string
 	Default            string
+}
+
+type mcpPageConfig struct {
+	CursorParam    string
+	NextCursorPath string
 }
 
 func formatMCPParamValue(v any) string {
@@ -110,8 +122,73 @@ func formatMCPParamValue(v any) string {
 		}
 		return strconv.FormatFloat(f, 'f', -1, 32)
 	default:
+		// Composite values (a native []any / map[string]any from an array or
+		// object param) reach this path when bound to a query or path slot;
+		// JSON-encode them so the wire value is valid JSON rather than Go's
+		// "[a b c]" / "map[...]" rendering. Body params never come through
+		// here — they are stored natively in bodyArgs and marshalled there.
+		if b, err := json.Marshal(v); err == nil {
+			return string(b)
+		}
 		return fmt.Sprintf("%v", v)
 	}
+}
+
+func mcpPathValue(v any) string {
+	return cliutil.EscapePathParam(formatMCPParamValue(v))
+}
+func appendMCPArrayQueryParam(path, name string, value any, style string, explode bool) string {
+	var values []string
+	switch typed := value.(type) {
+	case []any:
+		values = make([]string, 0, len(typed))
+		for _, item := range typed {
+			values = append(values, formatMCPParamValue(item))
+		}
+	case []string:
+		values = typed
+	default:
+		raw := formatMCPParamValue(value)
+		var decoded []any
+		if json.Unmarshal([]byte(raw), &decoded) == nil {
+			for _, item := range decoded {
+				values = append(values, formatMCPParamValue(item))
+			}
+		} else {
+			for _, item := range strings.Split(raw, ",") {
+				if item = strings.TrimSpace(item); item != "" {
+					values = append(values, item)
+				}
+			}
+		}
+	}
+	if len(values) == 0 {
+		return path
+	}
+
+	query := url.Values{}
+	switch style {
+	case "spaceDelimited":
+		query.Set(name, strings.Join(values, " "))
+	case "pipeDelimited":
+		query.Set(name, strings.Join(values, "|"))
+	case "form":
+		if explode {
+			for _, item := range values {
+				query.Add(name, item)
+			}
+		} else {
+			query.Set(name, strings.Join(values, ","))
+		}
+	default:
+		query.Set(name, formatMCPParamValue(value))
+	}
+
+	separator := "?"
+	if strings.Contains(path, "?") {
+		separator = "&"
+	}
+	return path + separator + query.Encode()
 }
 func mcpMultipartFieldValue(v any) string {
 	if s, ok := v.(string); ok {
@@ -143,11 +220,11 @@ func setNestedBodyArg(body map[string]any, path []string, value any) {
 }
 
 // makeAPIHandler creates a generic MCP tool handler for an API endpoint.
-func makeAPIHandler(method, pathTemplate string, readOnly bool, binaryResponse bool, headerOverrides map[string]string, bindings []mcpParamBinding, positionalParams []string) server.ToolHandlerFunc {
+func makeAPIHandler(method, pathTemplate string, readOnly bool, binaryResponse bool, headerOverrides map[string]string, pageConfig mcpPageConfig, bindings []mcpParamBinding, positionalParams []string) server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcplib.CallToolRequest) (*mcplib.CallToolResult, error) {
 		c, err := newMCPClient()
 		if err != nil {
-			return mcplib.NewToolResultError(err.Error()), nil
+			return mcpToolError(err.Error()), nil
 		}
 
 		// mcp-go v0.47+ made CallToolParams.Arguments an `any` to support
@@ -163,6 +240,24 @@ func makeAPIHandler(method, pathTemplate string, readOnly bool, binaryResponse b
 		pathParams := make(map[string]bool, len(positionalParams))
 		params := make(map[string]string)
 		bodyArgs := make(map[string]any)
+		mcpCursor := ""
+		if pageConfig.CursorParam != "" {
+			knownArgs["cursor"] = true
+			if v, ok := args["cursor"]; ok {
+				s, ok := v.(string)
+				if !ok {
+					return mcpToolError("cursor must be an opaque string returned by a previous MCP response"), nil
+				}
+				mcpCursor = s
+				upstreamCursor, err := bound.UpstreamCursor(s)
+				if err != nil {
+					return mcpToolError(err.Error()), nil
+				}
+				if upstreamCursor != "" {
+					params[pageConfig.CursorParam] = upstreamCursor
+				}
+			}
+		}
 		var headers map[string]string
 		if len(headerOverrides) > 0 {
 			headers = make(map[string]string, len(headerOverrides)+1)
@@ -200,7 +295,7 @@ func makeAPIHandler(method, pathTemplate string, readOnly bool, binaryResponse b
 			case "path":
 				placeholder := "{" + binding.WireName + "}"
 				pathParams[binding.PublicName] = true
-				path = strings.Replace(path, placeholder, formatMCPParamValue(v), 1)
+				path = strings.Replace(path, placeholder, mcpPathValue(v), 1)
 			case "body":
 				if len(binding.BodyPath) > 0 {
 					setNestedBodyArg(bodyArgs, binding.BodyPath, v)
@@ -218,15 +313,19 @@ func makeAPIHandler(method, pathTemplate string, readOnly bool, binaryResponse b
 				if s, ok := v.(string); ok && s != "" {
 					var parsed any
 					if err := json.Unmarshal([]byte(s), &parsed); err != nil {
-						return mcplib.NewToolResultError("body_json must be a valid JSON object: " + err.Error()), nil
+						return mcpToolError("body_json must be a valid JSON object: " + err.Error()), nil
 					}
 					if _, isMap := parsed.(map[string]any); !isMap {
-						return mcplib.NewToolResultError(fmt.Sprintf("body_json must be a JSON object, got JSON %T", parsed)), nil
+						return mcpToolError(fmt.Sprintf("body_json must be a JSON object, got JSON %T", parsed)), nil
 					}
 					bodyJSONOverride = json.RawMessage(s)
 				}
 			default:
-				params[binding.WireName] = formatMCPParamValue(v)
+				if binding.QueryArray {
+					path = appendMCPArrayQueryParam(path, binding.WireName, v, binding.QueryStyle, binding.QueryExplode)
+				} else {
+					params[binding.WireName] = formatMCPParamValue(v)
+				}
 			}
 		}
 		for _, p := range positionalParams {
@@ -236,7 +335,7 @@ func makeAPIHandler(method, pathTemplate string, readOnly bool, binaryResponse b
 			}
 			pathParams[p] = true
 			if v, ok := args[p]; ok {
-				path = strings.Replace(path, placeholder, formatMCPParamValue(v), 1)
+				path = strings.Replace(path, placeholder, mcpPathValue(v), 1)
 			}
 		}
 
@@ -304,7 +403,15 @@ func makeAPIHandler(method, pathTemplate string, readOnly bool, binaryResponse b
 		case "PUT":
 			if multipart {
 				if len(headers) > 0 {
+					if readOnly {
+						data, _, err = c.PutQueryMultipartWithParamsAndHeaders(ctx, path, params, multipartFields, multipartFileFields, headers)
+						break
+					}
 					data, _, err = c.PutMultipartWithParamsAndHeaders(ctx, path, params, multipartFields, multipartFileFields, headers)
+					break
+				}
+				if readOnly {
+					data, _, err = c.PutQueryMultipartWithParams(ctx, path, params, multipartFields, multipartFileFields)
 					break
 				}
 				data, _, err = c.PutMultipartWithParams(ctx, path, params, multipartFields, multipartFileFields)
@@ -312,21 +419,45 @@ func makeAPIHandler(method, pathTemplate string, readOnly bool, binaryResponse b
 			}
 			if len(bodyJSONOverride) > 0 {
 				if len(headers) > 0 {
-					data, _, err = c.PutWithParamsAndHeaders(ctx, path, params, bodyJSONOverride, headers)
+					if readOnly {
+						data, _, err = c.PutQueryWithParamsAndHeaders(ctx, path, params, bodyJSONOverride, headers)
+					} else {
+						data, _, err = c.PutWithParamsAndHeaders(ctx, path, params, bodyJSONOverride, headers)
+					}
 					break
 				}
-				data, _, err = c.PutWithParams(ctx, path, params, bodyJSONOverride)
+				if readOnly {
+					data, _, err = c.PutQueryWithParams(ctx, path, params, bodyJSONOverride)
+				} else {
+					data, _, err = c.PutWithParams(ctx, path, params, bodyJSONOverride)
+				}
 				break
 			}
 			if len(headers) > 0 {
-				data, _, err = c.PutWithParamsAndHeaders(ctx, path, params, bodyArgs, headers)
+				if readOnly {
+					data, _, err = c.PutQueryWithParamsAndHeaders(ctx, path, params, bodyArgs, headers)
+				} else {
+					data, _, err = c.PutWithParamsAndHeaders(ctx, path, params, bodyArgs, headers)
+				}
 				break
 			}
-			data, _, err = c.PutWithParams(ctx, path, params, bodyArgs)
+			if readOnly {
+				data, _, err = c.PutQueryWithParams(ctx, path, params, bodyArgs)
+			} else {
+				data, _, err = c.PutWithParams(ctx, path, params, bodyArgs)
+			}
 		case "PATCH":
 			if multipart {
 				if len(headers) > 0 {
+					if readOnly {
+						data, _, err = c.PatchQueryMultipartWithParamsAndHeaders(ctx, path, params, multipartFields, multipartFileFields, headers)
+						break
+					}
 					data, _, err = c.PatchMultipartWithParamsAndHeaders(ctx, path, params, multipartFields, multipartFileFields, headers)
+					break
+				}
+				if readOnly {
+					data, _, err = c.PatchQueryMultipartWithParams(ctx, path, params, multipartFields, multipartFileFields)
 					break
 				}
 				data, _, err = c.PatchMultipartWithParams(ctx, path, params, multipartFields, multipartFileFields)
@@ -334,17 +465,33 @@ func makeAPIHandler(method, pathTemplate string, readOnly bool, binaryResponse b
 			}
 			if len(bodyJSONOverride) > 0 {
 				if len(headers) > 0 {
-					data, _, err = c.PatchWithParamsAndHeaders(ctx, path, params, bodyJSONOverride, headers)
+					if readOnly {
+						data, _, err = c.PatchQueryWithParamsAndHeaders(ctx, path, params, bodyJSONOverride, headers)
+					} else {
+						data, _, err = c.PatchWithParamsAndHeaders(ctx, path, params, bodyJSONOverride, headers)
+					}
 					break
 				}
-				data, _, err = c.PatchWithParams(ctx, path, params, bodyJSONOverride)
+				if readOnly {
+					data, _, err = c.PatchQueryWithParams(ctx, path, params, bodyJSONOverride)
+				} else {
+					data, _, err = c.PatchWithParams(ctx, path, params, bodyJSONOverride)
+				}
 				break
 			}
 			if len(headers) > 0 {
-				data, _, err = c.PatchWithParamsAndHeaders(ctx, path, params, bodyArgs, headers)
+				if readOnly {
+					data, _, err = c.PatchQueryWithParamsAndHeaders(ctx, path, params, bodyArgs, headers)
+				} else {
+					data, _, err = c.PatchWithParamsAndHeaders(ctx, path, params, bodyArgs, headers)
+				}
 				break
 			}
-			data, _, err = c.PatchWithParams(ctx, path, params, bodyArgs)
+			if readOnly {
+				data, _, err = c.PatchQueryWithParams(ctx, path, params, bodyArgs)
+			} else {
+				data, _, err = c.PatchWithParams(ctx, path, params, bodyArgs)
+			}
 		case "DELETE":
 			if len(headers) > 0 {
 				data, _, err = c.DeleteWithParamsAndHeaders(ctx, path, params, headers)
@@ -352,7 +499,7 @@ func makeAPIHandler(method, pathTemplate string, readOnly bool, binaryResponse b
 			}
 			data, _, err = c.DeleteWithParams(ctx, path, params)
 		default:
-			return mcplib.NewToolResultError("unsupported method: " + method), nil
+			return mcpToolError("unsupported method: " + method), nil
 		}
 
 		if err != nil {
@@ -360,166 +507,90 @@ func makeAPIHandler(method, pathTemplate string, readOnly bool, binaryResponse b
 			switch {
 			case strings.Contains(msg, "HTTP 409"):
 				return mcplib.NewToolResultText("already exists (no-op)"), nil
+			case strings.Contains(msg, "HTTP 400") && cliutil.LooksLikeAuthError(msg):
+				return mcpToolError("authentication error: " + cliutil.SanitizeErrorBody(msg) +
+					"\nhint: the API rejected the request — this usually means auth is missing or invalid." +
+					"\n      Run 'roblox-pp-cli auth login --chrome' to refresh browser-session credentials." +
+					"\n      Run 'roblox-pp-cli doctor' to check auth status."), nil
 			case strings.Contains(msg, "HTTP 401"):
-				return mcplib.NewToolResultError("authentication failed: " + msg +
+				return mcpToolError("authentication failed: " + cliutil.SanitizeErrorBody(msg) +
 					"\nhint: check your API credentials." +
+					"\n      Run 'roblox-pp-cli auth login --chrome' to refresh browser-session credentials." +
 					"\n      Run 'roblox-pp-cli doctor' to check auth status."), nil
 			case strings.Contains(msg, "HTTP 403"):
-				return mcplib.NewToolResultError("permission denied: " + msg +
-					"\nhint: this API is configured without credentials; the service may be blocking the request by rate limit, geography, bot protection, or endpoint policy." +
+				return mcpToolError("permission denied: " + cliutil.SanitizeErrorBody(msg) +
+					"\nhint: your credentials are valid but lack access to this resource. Check that they have the required permissions and match the API's expected auth scheme." +
+					"\n      Run 'roblox-pp-cli auth login --chrome' to refresh browser-session credentials." +
 					"\n      Run 'roblox-pp-cli doctor' to check auth status."), nil
 			case strings.Contains(msg, "HTTP 404"):
 				if method == "DELETE" {
 					return mcplib.NewToolResultText("already deleted (no-op)"), nil
 				}
-				return mcplib.NewToolResultError("not found: " + msg), nil
+				return mcpToolError("not found: " + msg), nil
 			case strings.Contains(msg, "HTTP 429"):
-				return mcplib.NewToolResultError("rate limited: " + msg), nil
+				return mcpToolError("rate limited: " + msg), nil
 			default:
-				return mcplib.NewToolResultError(msg), nil
+				return mcpToolError(msg), nil
 			}
 		}
 
 		if binaryResponse {
-			out, _ := json.Marshal(map[string]any{
+			encoded := base64.StdEncoding.EncodeToString(data)
+			out, err := json.Marshal(map[string]any{
 				"content_encoding": "base64",
-				"data_base64":      base64.StdEncoding.EncodeToString(data),
+				"data_base64":      encoded,
 				"byte_count":       len(data),
 			})
+			if err != nil {
+				return mcpToolError(fmt.Sprintf("encoding binary result: %v", err)), nil
+			}
+			if len(out) > bound.MaxBytes {
+				return mcpToolError(fmt.Sprintf("binary response is too large for MCP text output: %d response bytes encode to %d base64 bytes and %d MCP result bytes, exceeding the %d byte budget. Use the companion CLI command with --output <file> to save the payload locally.", len(data), len(encoded), len(out), bound.MaxBytes)), nil
+			}
 			return mcplib.NewToolResultText(string(out)), nil
+		}
+		if pageConfig.CursorParam != "" {
+			return mcpToolPageResultText(method, data, pageConfig, mcpCursor), nil
 		}
 		return mcpToolResultText(method, data), nil
 	}
 }
 
 func mcpToolResultText(method string, data json.RawMessage) *mcplib.CallToolResult {
-	trimmed := strings.TrimSpace(string(data))
-	if strings.EqualFold(method, "GET") && len(trimmed) > 0 && trimmed[0] == '[' {
-		var items []json.RawMessage
-		if json.Unmarshal(data, &items) == nil {
-			return mcplib.NewToolResultText(string(mcpBoundedListEnvelope("items", items, len(data))))
-		}
-	}
-	if len(data) <= mcpToolResultMaxBytes {
-		return mcplib.NewToolResultText(string(data))
-	}
-	if strings.EqualFold(method, "GET") {
-		if out, ok := mcpBoundedSingleArrayObject(data); ok {
-			return mcplib.NewToolResultText(string(out))
-		}
-	}
-	return mcplib.NewToolResultText(string(mcpOversizedPreviewEnvelope(data)))
+	return mcplib.NewToolResultText(bound.EndpointResponse(method, data))
 }
 
-func mcpBoundedSingleArrayObject(data json.RawMessage) ([]byte, bool) {
-	var obj map[string]json.RawMessage
-	if json.Unmarshal(data, &obj) != nil {
-		return nil, false
-	}
-	arrayField := ""
-	var items []json.RawMessage
-	for key, raw := range obj {
-		trimmed := strings.TrimSpace(string(raw))
-		if len(trimmed) == 0 || trimmed[0] != '[' {
-			continue
-		}
-		var candidate []json.RawMessage
-		if json.Unmarshal(raw, &candidate) != nil {
-			continue
-		}
-		if arrayField != "" {
-			return nil, false
-		}
-		arrayField = key
-		items = candidate
-	}
-	if arrayField == "" {
-		return nil, false
-	}
-	build := func(subset []json.RawMessage) any {
-		out := make(map[string]any, len(obj)+6)
-		for key, raw := range obj {
-			if key == arrayField {
-				out[key] = subset
-				continue
-			}
-			out[key] = raw
-		}
-		if len(subset) < len(items) {
-			out["_pp_truncated"] = true
-			out["_pp_total_count"] = len(items)
-			out["_pp_returned_count"] = len(subset)
-			out["_pp_original_bytes"] = len(data)
-			out["_pp_max_bytes"] = mcpToolResultMaxBytes
-			out["_pp_note"] = "Typed MCP endpoint response exceeded the tool result budget. Narrow the request with limit, offset, filters, search/sql, or a command-mirror tool with --agent/--compact/--select."
-		}
-		return out
-	}
-	out := mcpFitJSONItems(items, build)
-	if len(out) > mcpToolResultMaxBytes {
-		return nil, false
-	}
-	return out, true
+// mcpToolError keeps provider-controlled typed endpoint errors within the MCP
+// text-result budget just like successful endpoint results.
+func mcpToolError(message string) *mcplib.CallToolResult {
+	return mcplib.NewToolResultError(bound.Text(message))
 }
 
-func mcpBoundedListEnvelope(field string, items []json.RawMessage, originalBytes int) []byte {
-	build := func(subset []json.RawMessage) any {
-		out := map[string]any{
-			"count": len(items),
-			field:   subset,
-		}
-		if len(subset) < len(items) {
-			out["truncated"] = true
-			out["returned_count"] = len(subset)
-			out["original_bytes"] = originalBytes
-			out["max_bytes"] = mcpToolResultMaxBytes
-			out["note"] = "Typed MCP endpoint response exceeded the tool result budget. Narrow the request with limit, offset, filters, search/sql, or a command-mirror tool with --agent/--compact/--select."
-		}
-		return out
-	}
-	return mcpFitJSONItems(items, build)
-}
-
-func mcpFitJSONItems(items []json.RawMessage, build func([]json.RawMessage) any) []byte {
-	limit := len(items)
-	if limit > mcpToolResultMaxItems {
-		limit = mcpToolResultMaxItems
-	}
-	for n := limit; n >= 0; n-- {
-		out, err := json.Marshal(build(items[:n]))
-		if err != nil {
-			continue
-		}
-		if len(out) <= mcpToolResultMaxBytes || n == 0 {
-			return out
-		}
-	}
-	out, _ := json.Marshal(build(items[:0]))
-	return out
-}
-
-func mcpOversizedPreviewEnvelope(data json.RawMessage) []byte {
-	previewBytes := data
-	if len(previewBytes) > 4000 {
-		previewBytes = previewBytes[:4000]
-	}
-	out, _ := json.Marshal(map[string]any{
-		"truncated":      true,
-		"original_bytes": len(data),
-		"max_bytes":      mcpToolResultMaxBytes,
-		"preview":        string(previewBytes),
-		"note":           "Typed MCP endpoint response exceeded the tool result budget and was not a recognized list envelope. Narrow the request with filters, search/sql, or a command-mirror tool with --agent/--compact/--select.",
-	})
-	return out
+func mcpToolPageResultText(method string, data json.RawMessage, pageConfig mcpPageConfig, cursor string) *mcplib.CallToolResult {
+	return mcplib.NewToolResultText(bound.EndpointPageResponse(method, data, bound.PageOptions{
+		Cursor:         cursor,
+		CursorParam:    pageConfig.CursorParam,
+		NextCursorPath: pageConfig.NextCursorPath,
+	}))
 }
 
 func newMCPClient() (*client.Client, error) {
-	home, _ := os.UserHomeDir()
-	cfgPath := filepath.Join(home, ".config", "roblox-pp-cli", "config.toml")
-	cfg, err := config.Load(cfgPath)
+	cfg, err := newMCPConfig()
+	if err != nil {
+		return nil, err
+	}
+	return newMCPClientFromConfig(cfg), nil
+}
+
+func newMCPConfig() (*config.Config, error) {
+	cfg, err := config.Load("")
 	if err != nil {
 		return nil, fmt.Errorf("loading config: %w", err)
 	}
+	return cfg, nil
+}
+
+func newMCPClientFromConfig(cfg *config.Config) *client.Client {
 	c := client.New(cfg, 60*time.Second, defaultMCPRateLimit)
 	// Agents calling through MCP need fresh data every call. The on-disk
 	// response cache survives across MCP server invocations, so a
@@ -527,16 +598,56 @@ func newMCPClient() (*client.Client, error) {
 	// pre-mutation snapshot for up to the cache TTL. The interactive CLI
 	// constructs its own client and is unaffected.
 	c.NoCache = true
-	return c, nil
+	return c
 }
 
-func dbPath() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".local", "share", "roblox-pp-cli", "data.db")
+func mcpDBPath() (string, error) {
+	dir, err := cliutil.DataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "data.db"), nil
 }
 
-// Note: MCP tools use their own dbPath() because they are in a separate package (main, not cli).
-// The CLI's defaultDBPath() in the cli package uses the same canonical path.
+type mcpStoreStatusKind string
+
+const (
+	mcpStoreStatusEmpty mcpStoreStatusKind = "empty"
+	mcpStoreStatusReady mcpStoreStatusKind = "ready"
+)
+
+func openMCPReadOnlyStore(path string) (*store.Store, *mcplib.CallToolResult) {
+	if _, err := os.Stat(path); err != nil {
+		if os.IsNotExist(err) {
+			return nil, mcplib.NewToolResultError(mcpMissingStoreMessage(path))
+		}
+		return nil, mcplib.NewToolResultError(fmt.Sprintf("checking local data store %s: %v", path, err))
+	}
+	db, err := store.OpenReadOnly(path)
+	if err != nil {
+		return nil, mcplib.NewToolResultError(fmt.Sprintf("opening local data store %s: %v. Run roblox-pp-cli sync to refresh the store, or use live endpoint MCP tools for unsynced data.", path, err))
+	}
+	return db, nil
+}
+
+func mcpMissingStoreMessage(path string) string {
+	return fmt.Sprintf("No local data store found at %s. Run roblox-pp-cli sync before using MCP search/sql, or use live endpoint MCP tools for unsynced data.", path)
+}
+
+func mcpStoreStatus(db *store.Store) (mcpStoreStatusKind, error) {
+	status, err := db.Status()
+	if err != nil {
+		return "", err
+	}
+	if len(status) == 0 {
+		return mcpStoreStatusEmpty, nil
+	}
+	return mcpStoreStatusReady, nil
+}
+
+func mcpEmptyStoreNextStep() string {
+	return "Run roblox-pp-cli sync to populate the local SQLite store before using MCP search/sql."
+}
 
 func handleSearch(ctx context.Context, req mcplib.CallToolRequest) (*mcplib.CallToolResult, error) {
 	args := req.GetArguments()
@@ -550,9 +661,13 @@ func handleSearch(ctx context.Context, req mcplib.CallToolRequest) (*mcplib.Call
 		limit = int(v)
 	}
 
-	db, err := store.OpenReadOnly(dbPath())
+	path, err := mcpDBPath()
 	if err != nil {
-		return mcplib.NewToolResultError(fmt.Sprintf("opening database: %v", err)), nil
+		return mcplib.NewToolResultError(fmt.Sprintf("resolving database: %v", err)), nil
+	}
+	db, toolErr := openMCPReadOnlyStore(path)
+	if toolErr != nil {
+		return toolErr, nil
 	}
 	defer db.Close()
 
@@ -560,8 +675,32 @@ func handleSearch(ctx context.Context, req mcplib.CallToolRequest) (*mcplib.Call
 	if err != nil {
 		return mcplib.NewToolResultError(fmt.Sprintf("search failed: %v", err)), nil
 	}
+	storeStatus, err := mcpStoreStatus(db)
+	if err != nil {
+		return mcplib.NewToolResultError(fmt.Sprintf("reading store status: %v", err)), nil
+	}
 
-	return toolResultJSON(results)
+	return toolResultJSON(mcpSearchEnvelope(results, storeStatus))
+}
+
+func mcpSearchEnvelope(results []json.RawMessage, storeStatus mcpStoreStatusKind) map[string]any {
+	if results == nil {
+		results = []json.RawMessage{}
+	}
+	out := map[string]any{
+		"count":        len(results),
+		"results":      results,
+		"store_status": storeStatus,
+		"resumable":    false,
+	}
+	if len(results) == 0 {
+		if storeStatus == mcpStoreStatusEmpty {
+			out["next_step"] = mcpEmptyStoreNextStep()
+		} else {
+			out["next_step"] = "No local search matches. Try a broader query, a lower-specificity FTS expression, or sync again if data may be stale."
+		}
+	}
+	return out
 }
 
 // validateReadOnlyQuery gates the MCP sql tool. The agent contract advertised
@@ -725,15 +864,19 @@ func handleSQL(ctx context.Context, req mcplib.CallToolRequest) (*mcplib.CallToo
 		return mcplib.NewToolResultError(err.Error()), nil
 	}
 
-	db, err := store.OpenReadOnly(dbPath())
+	path, err := mcpDBPath()
 	if err != nil {
-		return mcplib.NewToolResultError(fmt.Sprintf("opening database: %v", err)), nil
+		return mcplib.NewToolResultError(fmt.Sprintf("resolving database: %v", err)), nil
+	}
+	db, toolErr := openMCPReadOnlyStore(path)
+	if toolErr != nil {
+		return toolErr, nil
 	}
 	defer db.Close()
 
-	rows, err := db.Query(query)
+	rows, err := db.DB().QueryContext(ctx, query)
 	if err != nil {
-		return mcplib.NewToolResultError(fmt.Sprintf("query failed: %v", err)), nil
+		return mcplib.NewToolResultError(mcpSQLQueryError(err)), nil
 	}
 	defer rows.Close()
 
@@ -762,33 +905,98 @@ func handleSQL(ctx context.Context, req mcplib.CallToolRequest) (*mcplib.CallToo
 	if err := rows.Err(); err != nil {
 		return mcplib.NewToolResultError(fmt.Sprintf("reading rows: %v", err)), nil
 	}
+	storeStatus, err := mcpStoreStatus(db)
+	if err != nil {
+		return mcplib.NewToolResultError(fmt.Sprintf("reading store status: %v", err)), nil
+	}
 
-	return toolResultJSON(results)
+	return toolResultJSON(mcpSQLEnvelope(results, cols, storeStatus))
+}
+
+func mcpSQLEnvelope(rows []map[string]any, columns []string, storeStatus mcpStoreStatusKind) map[string]any {
+	if rows == nil {
+		rows = []map[string]any{}
+	}
+	out := map[string]any{
+		"count":        len(rows),
+		"columns":      columns,
+		"rows":         rows,
+		"store_status": storeStatus,
+		"resumable":    false,
+	}
+	if len(rows) == 0 {
+		if storeStatus == mcpStoreStatusEmpty {
+			out["next_step"] = mcpEmptyStoreNextStep()
+		} else {
+			out["next_step"] = "The read-only SQL query returned no rows. Check resource_type filters, json_extract paths, or run sync again if data may be stale."
+		}
+	}
+	return out
+}
+
+func mcpSQLQueryError(err error) string {
+	msg := err.Error()
+	if strings.Contains(strings.ToLower(msg), "no such table") {
+		return fmt.Sprintf("query failed: %v. Synced records live in resources(resource_type, id, data), not one SQL table per resource. Filter by resource_type, for example resource_type='asset-thumbnail-animated', and read JSON fields with json_extract(data,'$.field').", err)
+	}
+	return fmt.Sprintf("query failed: %v", err)
 }
 
 // toolResultJSON renders v as the indented JSON body of an MCP text result,
 // surfacing a marshal failure as a tool error instead of empty content.
 func toolResultJSON(v any) (*mcplib.CallToolResult, error) {
-	data, err := json.MarshalIndent(v, "", "  ")
+	text, err := bound.JSON(v)
 	if err != nil {
 		return mcplib.NewToolResultError(fmt.Sprintf("encoding result: %v", err)), nil
 	}
-	return mcplib.NewToolResultText(string(data)), nil
+	return mcplib.NewToolResultText(text), nil
 }
 
 func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToolResult, error) {
+	paths := map[string]string{}
+	if dir, err := cliutil.ConfigDir(); err == nil {
+		paths["config_dir"] = dir
+	}
+	if dir, err := cliutil.DataDir(); err == nil {
+		paths["data_dir"] = dir
+	}
+	if dir, err := cliutil.StateDir(); err == nil {
+		paths["state_dir"] = dir
+	}
+	if dir, err := cliutil.CacheDir(); err == nil {
+		paths["cache_dir"] = dir
+	}
 	ctx := map[string]any{
 		"api":         "roblox",
-		"description": "Combined CLI for multiple API services",
+		"description": "Investigate Roblox's fragmented public web data from one agent-friendly CLI.",
 		"archetype":   "content",
 		"tool_count":  227,
+		"paths":       paths,
 		// tool_surface tells agents which surface a capability lives on.
 		"tool_surface": "MCP exposes typed endpoint tools plus a runtime mirror of user-facing CLI commands. Endpoint tools keep typed schemas; command-mirror tools shell out to the companion roblox-pp-cli binary.",
+		// learn_protocol is generated from the single shared source of
+		// truth (the exported constant internal/learn.RecallFirstProtocol)
+		// also consumed by the CLI agent-context command, so the MCP and
+		// CLI agent surfaces cannot drift.
+		"learn_protocol": learn.RecallFirstProtocol,
+		"auth": map[string]any{
+			"type": "cookie",
+			"env_vars": []map[string]any{
+				{
+					"name":        "ROBLOX_COOKIES",
+					"kind":        "per_call",
+					"required":    true,
+					"sensitive":   true,
+					"description": "Set to your API credential.",
+				},
+			},
+		},
 		"resources": []map[string]any{
 			{
 				"name":        "asset-thumbnail-animated",
 				"description": "Manage asset thumbnail animated",
 				"endpoints":   []string{"list"},
+				"syncable":    true,
 			},
 			{
 				"name":        "asset-to-category",
@@ -806,18 +1014,21 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"name":        "assets",
 				"description": "Manage assets",
 				"endpoints":   []string{"list"},
+				"syncable":    true,
 				"searchable":  true,
 			},
 			{
 				"name":        "assets-thumbnail-3d",
 				"description": "Manage assets thumbnail 3d",
 				"endpoints":   []string{"list"},
+				"syncable":    true,
 			},
 			{
 				"name":        "avatar",
 				"description": "Manage avatar",
 				"endpoints":   []string{"create", "create-setbodycolors", "create-setplayeravatartype", "create-setscales", "list", "list-metadata"},
 				"syncable":    true,
+				"writable":    true,
 			},
 			{
 				"name":        "avatar-2",
@@ -825,12 +1036,14 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"endpoints":   []string{"create", "create-setwearingassets", "get", "get-users", "list"},
 				"syncable":    true,
 				"searchable":  true,
+				"writable":    true,
 			},
 			{
 				"name":        "avatar-outfits",
 				"description": "Manage avatar outfits",
 				"endpoints":   []string{"create", "update"},
 				"searchable":  true,
+				"writable":    true,
 			},
 			{
 				"name":        "avatar-rules",
@@ -844,9 +1057,25 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"endpoints":   []string{},
 			},
 			{
+				"name":        "avatar-users.avatar",
+				"description": "Manage avatar",
+				"endpoints":   []string{"get"},
+			},
+			{
+				"name":        "avatar-users.currently-wearing",
+				"description": "Manage currently wearing",
+				"endpoints":   []string{"get"},
+			},
+			{
+				"name":        "avatar-users.outfits",
+				"description": "Manage outfits",
+				"endpoints":   []string{"get"},
+			},
+			{
 				"name":        "badges",
 				"description": "Manage badges",
 				"endpoints":   []string{"list"},
+				"syncable":    true,
 				"searchable":  true,
 			},
 			{
@@ -855,11 +1084,19 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"endpoints":   []string{"get", "list", "update"},
 				"syncable":    true,
 				"searchable":  true,
+				"writable":    true,
+			},
+			{
+				"name":        "badges-2.icon",
+				"description": "Manage icon",
+				"endpoints":   []string{"create"},
+				"writable":    true,
 			},
 			{
 				"name":        "badges-user",
 				"description": "Manage badges user",
 				"endpoints":   []string{"delete"},
+				"writable":    true,
 			},
 			{
 				"name":        "badges-users",
@@ -867,9 +1104,15 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"endpoints":   []string{},
 			},
 			{
+				"name":        "badges-users.badges",
+				"description": "Manage badges",
+				"endpoints":   []string{"get", "get-users", "get-users-2"},
+			},
+			{
 				"name":        "batch",
 				"description": "Manage batch",
 				"endpoints":   []string{"create"},
+				"writable":    true,
 			},
 			{
 				"name":        "birthdate",
@@ -877,17 +1120,20 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"endpoints":   []string{"create", "list"},
 				"syncable":    true,
 				"searchable":  true,
+				"writable":    true,
 			},
 			{
 				"name":        "bundles",
 				"description": "Manage bundles",
 				"endpoints":   []string{"list"},
+				"syncable":    true,
 				"searchable":  true,
 			},
 			{
 				"name":        "catalog",
 				"description": "Manage catalog",
 				"endpoints":   []string{"create"},
+				"writable":    true,
 			},
 			{
 				"name":        "catalog-assets",
@@ -895,9 +1141,25 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"endpoints":   []string{},
 			},
 			{
+				"name":        "catalog-assets.bundles",
+				"description": "Manage bundles",
+				"endpoints":   []string{"get"},
+			},
+			{
 				"name":        "catalog-bundles",
 				"description": "Manage catalog bundles",
 				"endpoints":   []string{"list"},
+				"syncable":    true,
+			},
+			{
+				"name":        "catalog-bundles.details",
+				"description": "Manage details",
+				"endpoints":   []string{"get"},
+			},
+			{
+				"name":        "catalog-bundles.recommendations",
+				"description": "Manage recommendations",
+				"endpoints":   []string{"get"},
 			},
 			{
 				"name":        "catalog-search",
@@ -912,6 +1174,11 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"endpoints":   []string{},
 			},
 			{
+				"name":        "catalog-users.bundles",
+				"description": "Manage bundles",
+				"endpoints":   []string{"get", "get-users"},
+			},
+			{
 				"name":        "categories",
 				"description": "Manage categories",
 				"endpoints":   []string{"list"},
@@ -923,9 +1190,15 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"endpoints":   []string{},
 			},
 			{
+				"name":        "collectible-items.owners",
+				"description": "Manage owners",
+				"endpoints":   []string{"get"},
+			},
+			{
 				"name":        "collections",
 				"description": "Manage collections",
 				"endpoints":   []string{"create", "delete"},
+				"writable":    true,
 			},
 			{
 				"name":        "description",
@@ -933,17 +1206,20 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"endpoints":   []string{"create", "list"},
 				"syncable":    true,
 				"searchable":  true,
+				"writable":    true,
 			},
 			{
 				"name":        "developer-products",
 				"description": "Manage developer products",
 				"endpoints":   []string{"list"},
+				"syncable":    true,
 				"searchable":  true,
 			},
 			{
 				"name":        "display-names",
 				"description": "Manage display names",
 				"endpoints":   []string{"list"},
+				"syncable":    true,
 				"searchable":  true,
 			},
 			{
@@ -957,11 +1233,14 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"description": "Manage favorites",
 				"endpoints":   []string{"create", "create-users", "delete", "delete-users", "get", "get-bundles", "get-users", "get-users-2", "get-users-3", "get-users-4"},
 				"searchable":  true,
+				"writable":    true,
 			},
 			{
 				"name":        "featured-content",
 				"description": "Manage featured content",
 				"endpoints":   []string{"create", "delete", "list"},
+				"syncable":    true,
+				"writable":    true,
 			},
 			{
 				"name":        "friends-users",
@@ -969,20 +1248,55 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"endpoints":   []string{},
 			},
 			{
+				"name":        "friends-users.follow",
+				"description": "Manage follow",
+				"endpoints":   []string{"create"},
+				"writable":    true,
+			},
+			{
+				"name":        "friends-users.followers",
+				"description": "Manage followers",
+				"endpoints":   []string{"get", "get-users"},
+			},
+			{
+				"name":        "friends-users.followings",
+				"description": "Manage followings",
+				"endpoints":   []string{"get", "get-users"},
+			},
+			{
+				"name":        "friends-users.friends",
+				"description": "Manage friends",
+				"endpoints":   []string{"get", "get-users", "get-users-2", "get-users-3", "get-users-4", "get-users-5", "get-users-6"},
+			},
+			{
+				"name":        "friends-users.trusted-friends",
+				"description": "Manage trusted friends",
+				"endpoints":   []string{"get"},
+			},
+			{
+				"name":        "friends-users.unfollow",
+				"description": "Manage unfollow",
+				"endpoints":   []string{"create"},
+				"writable":    true,
+			},
+			{
 				"name":        "game-passes",
 				"description": "Manage game passes",
 				"endpoints":   []string{"list"},
+				"syncable":    true,
 				"searchable":  true,
 			},
 			{
 				"name":        "game-start-info",
 				"description": "Manage game start info",
 				"endpoints":   []string{"list"},
+				"syncable":    true,
 			},
 			{
 				"name":        "games",
 				"description": "Manage games",
 				"endpoints":   []string{"get", "list", "list-gamesproductinfo", "list-multigetplacedetails", "list-multigetplayabilitystatus"},
+				"syncable":    true,
 				"searchable":  true,
 			},
 			{
@@ -991,20 +1305,53 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"endpoints":   []string{},
 			},
 			{
+				"name":        "games-2.media",
+				"description": "Manage media",
+				"endpoints":   []string{"get"},
+			},
+			{
 				"name":        "games-users",
 				"description": "Manage games users",
 				"endpoints":   []string{},
+			},
+			{
+				"name":        "games-users.favorite",
+				"description": "Manage favorite",
+				"endpoints":   []string{"get"},
+			},
+			{
+				"name":        "games-users.games",
+				"description": "Manage games",
+				"endpoints":   []string{"get"},
+			},
+			{
+				"name":        "games.favorites",
+				"description": "Manage favorites",
+				"endpoints":   []string{"create", "get", "get-games"},
+				"writable":    true,
+			},
+			{
+				"name":        "games.media",
+				"description": "Manage media",
+				"endpoints":   []string{"get"},
+			},
+			{
+				"name":        "games.servers",
+				"description": "Manage servers",
+				"endpoints":   []string{"get"},
 			},
 			{
 				"name":        "gender",
 				"description": "Manage gender",
 				"endpoints":   []string{"create", "list"},
 				"syncable":    true,
+				"writable":    true,
 			},
 			{
 				"name":        "groups",
 				"description": "Manage groups",
 				"endpoints":   []string{"list"},
+				"syncable":    true,
 				"searchable":  true,
 			},
 			{
@@ -1013,12 +1360,151 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"endpoints":   []string{"create", "create-policies", "get", "list", "list-configuration", "list-search", "list-search-2", "list-search-3", "update"},
 				"syncable":    true,
 				"searchable":  true,
+				"writable":    true,
+			},
+			{
+				"name":        "groups-2.audit-log",
+				"description": "Manage audit log",
+				"endpoints":   []string{"get"},
+			},
+			{
+				"name":        "groups-2.bans",
+				"description": "Manage bans",
+				"endpoints":   []string{"create", "delete", "get", "get-groups"},
+				"writable":    true,
+			},
+			{
+				"name":        "groups-2.blocked-keywords",
+				"description": "Manage blocked keywords",
+				"endpoints":   []string{"create", "delete", "get", "update"},
+				"writable":    true,
+			},
+			{
+				"name":        "groups-2.change-owner",
+				"description": "Manage change owner",
+				"endpoints":   []string{"create"},
+				"writable":    true,
+			},
+			{
+				"name":        "groups-2.claim-ownership",
+				"description": "Manage claim ownership",
+				"endpoints":   []string{"create"},
+				"writable":    true,
+			},
+			{
+				"name":        "groups-2.community-feature-freezes",
+				"description": "Manage community feature freezes",
+				"endpoints":   []string{"get"},
+			},
+			{
+				"name":        "groups-2.configuration",
+				"description": "Manage configuration",
+				"endpoints":   []string{"get"},
+			},
+			{
+				"name":        "groups-2.description",
+				"description": "Manage description",
+				"endpoints":   []string{"update"},
+				"writable":    true,
+			},
+			{
+				"name":        "groups-2.emotes",
+				"description": "Manage emotes",
+				"endpoints":   []string{"get"},
+			},
+			{
+				"name":        "groups-2.features",
+				"description": "Manage features",
+				"endpoints":   []string{"get", "get-groups", "update"},
+				"writable":    true,
+			},
+			{
+				"name":        "groups-2.join-requests",
+				"description": "Manage join requests",
+				"endpoints":   []string{"create", "create-groups", "delete", "delete-groups", "get", "get-groups"},
+				"writable":    true,
+			},
+			{
+				"name":        "groups-2.membership",
+				"description": "Manage membership",
+				"endpoints":   []string{"get"},
+			},
+			{
+				"name":        "groups-2.name",
+				"description": "Manage name",
+				"endpoints":   []string{"update"},
+				"writable":    true,
+			},
+			{
+				"name":        "groups-2.name-history",
+				"description": "Manage name history",
+				"endpoints":   []string{"get"},
+			},
+			{
+				"name":        "groups-2.notification-preference",
+				"description": "Manage notification preference",
+				"endpoints":   []string{"update"},
+				"writable":    true,
+			},
+			{
+				"name":        "groups-2.payout-restriction",
+				"description": "Manage payout restriction",
+				"endpoints":   []string{"get"},
+			},
+			{
+				"name":        "groups-2.payouts",
+				"description": "Manage payouts",
+				"endpoints":   []string{"create", "create-groups", "get"},
+				"writable":    true,
+			},
+			{
+				"name":        "groups-2.relationships",
+				"description": "Manage relationships",
+				"endpoints":   []string{"create", "create-groups", "create-groups-2", "delete", "delete-groups", "delete-groups-2", "get", "get-groups"},
+				"writable":    true,
+			},
+			{
+				"name":        "groups-2.roles",
+				"description": "Manage roles",
+				"endpoints":   []string{"get", "get-groups", "get-groups-2", "get-groups-3", "get-groups-4", "update"},
+				"writable":    true,
+			},
+			{
+				"name":        "groups-2.rolesets",
+				"description": "Manage rolesets",
+				"endpoints":   []string{"create", "delete", "update"},
+				"writable":    true,
+			},
+			{
+				"name":        "groups-2.settings",
+				"description": "Manage settings",
+				"endpoints":   []string{"get", "update"},
+				"writable":    true,
+			},
+			{
+				"name":        "groups-2.social-links",
+				"description": "Manage social links",
+				"endpoints":   []string{"create", "delete", "get", "update"},
+				"writable":    true,
+			},
+			{
+				"name":        "groups-2.status",
+				"description": "Manage status",
+				"endpoints":   []string{"update"},
+				"writable":    true,
+			},
+			{
+				"name":        "groups-2.users",
+				"description": "Manage users",
+				"endpoints":   []string{"create", "delete", "get", "get-groups", "update"},
+				"writable":    true,
 			},
 			{
 				"name":        "groups-user",
 				"description": "Manage groups user",
 				"endpoints":   []string{"create", "delete", "list"},
 				"syncable":    true,
+				"writable":    true,
 			},
 			{
 				"name":        "groups-users",
@@ -1026,15 +1512,31 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"endpoints":   []string{},
 			},
 			{
+				"name":        "groups-users.friends",
+				"description": "Manage friends",
+				"endpoints":   []string{"get"},
+			},
+			{
+				"name":        "groups-users.groups",
+				"description": "Manage groups",
+				"endpoints":   []string{"get", "get-users"},
+			},
+			{
 				"name":        "inventory",
 				"description": "Manage inventory",
 				"endpoints":   []string{"delete"},
 				"searchable":  true,
+				"writable":    true,
 			},
 			{
 				"name":        "inventory-assets",
 				"description": "Manage inventory assets",
 				"endpoints":   []string{},
+			},
+			{
+				"name":        "inventory-assets.owners",
+				"description": "Manage owners",
+				"endpoints":   []string{"get"},
 			},
 			{
 				"name":        "inventory-users",
@@ -1045,6 +1547,36 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"name":        "inventory-users-2",
 				"description": "Manage inventory users 2",
 				"endpoints":   []string{},
+			},
+			{
+				"name":        "inventory-users-2.inventory",
+				"description": "Manage inventory",
+				"endpoints":   []string{"get", "get-users"},
+			},
+			{
+				"name":        "inventory-users.assets",
+				"description": "Manage assets",
+				"endpoints":   []string{"get"},
+			},
+			{
+				"name":        "inventory-users.can-view-inventory",
+				"description": "Manage can view inventory",
+				"endpoints":   []string{"get"},
+			},
+			{
+				"name":        "inventory-users.categories",
+				"description": "Manage categories",
+				"endpoints":   []string{"get", "get-users"},
+			},
+			{
+				"name":        "inventory-users.items",
+				"description": "Manage items",
+				"endpoints":   []string{"get", "get-users"},
+			},
+			{
+				"name":        "inventory-users.places",
+				"description": "Manage places",
+				"endpoints":   []string{"get"},
 			},
 			{
 				"name":        "metadata",
@@ -1058,6 +1590,7 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"endpoints":   []string{"create", "get", "list", "list-friends", "list-newfriendrequests", "list-trustedfriends", "list-trustedfriends-2"},
 				"syncable":    true,
 				"searchable":  true,
+				"writable":    true,
 			},
 			{
 				"name":        "outfits",
@@ -1066,25 +1599,44 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"searchable":  true,
 			},
 			{
+				"name":        "outfits.delete",
+				"description": "Manage delete",
+				"endpoints":   []string{"create"},
+				"writable":    true,
+			},
+			{
+				"name":        "outfits.details",
+				"description": "Manage details",
+				"endpoints":   []string{"get"},
+			},
+			{
 				"name":        "packages",
 				"description": "Manage packages",
 				"endpoints":   []string{},
 			},
 			{
+				"name":        "packages.assets",
+				"description": "Manage assets",
+				"endpoints":   []string{"get"},
+			},
+			{
 				"name":        "places",
 				"description": "Manage places",
 				"endpoints":   []string{"list"},
+				"syncable":    true,
 				"searchable":  true,
 			},
 			{
 				"name":        "presence",
 				"description": "Manage presence",
 				"endpoints":   []string{"get-user"},
+				"writable":    true,
 			},
 			{
 				"name":        "roles",
 				"description": "Manage roles",
 				"endpoints":   []string{"list"},
+				"syncable":    true,
 				"searchable":  true,
 			},
 			{
@@ -1097,12 +1649,19 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"name":        "thumbnails-games",
 				"description": "Manage thumbnails games",
 				"endpoints":   []string{"list", "list-multiget"},
+				"syncable":    true,
 				"searchable":  true,
+			},
+			{
+				"name":        "thumbnails-games.thumbnails",
+				"description": "Manage thumbnails",
+				"endpoints":   []string{"get"},
 			},
 			{
 				"name":        "thumbnails-users",
 				"description": "Manage thumbnails users",
 				"endpoints":   []string{"list", "list-avatar3d", "list-avatarbust", "list-avatarheadshot", "list-outfit3d", "list-outfits"},
+				"syncable":    true,
 				"searchable":  true,
 			},
 			{
@@ -1110,6 +1669,7 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"description": "Manage topic",
 				"endpoints":   []string{"create"},
 				"searchable":  true,
+				"writable":    true,
 			},
 			{
 				"name":        "universes",
@@ -1117,15 +1677,34 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"endpoints":   []string{},
 			},
 			{
+				"name":        "universes.badges",
+				"description": "Manage badges",
+				"endpoints":   []string{"create", "get"},
+				"writable":    true,
+			},
+			{
+				"name":        "universes.free-badges-quota",
+				"description": "Manage free badges quota",
+				"endpoints":   []string{"get"},
+			},
+			{
 				"name":        "user",
 				"description": "Manage user",
 				"endpoints":   []string{"create", "list", "list-trustedfriendrequests"},
 				"syncable":    true,
+				"writable":    true,
+			},
+			{
+				"name":        "user.multiget-are-friends",
+				"description": "Manage multiget are friends",
+				"endpoints":   []string{"create"},
+				"writable":    true,
 			},
 			{
 				"name":        "usernames",
 				"description": "Manage usernames",
 				"endpoints":   []string{"create"},
+				"writable":    true,
 			},
 			{
 				"name":        "users",
@@ -1133,6 +1712,18 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 				"endpoints":   []string{"create", "get", "list", "list-authenticated", "list-authenticated-2", "list-authenticated-3", "list-search"},
 				"syncable":    true,
 				"searchable":  true,
+				"writable":    true,
+			},
+			{
+				"name":        "users.display-names",
+				"description": "Manage display names",
+				"endpoints":   []string{"get", "update"},
+				"writable":    true,
+			},
+			{
+				"name":        "users.username-history",
+				"description": "Manage username history",
+				"endpoints":   []string{"get"},
 			},
 		},
 		"query_tips": []string{
@@ -1141,6 +1732,22 @@ func handleContext(_ context.Context, _ mcplib.CallToolRequest) (*mcplib.CallToo
 			"Use the sql tool for ad-hoc analysis on synced data. Run sync first to populate the local database.",
 			"Use the search tool for full-text search across all synced resources. Faster than iterating list endpoints.",
 			"Prefer sql/search over repeated API calls when the data is already synced.",
+		},
+		// Command-mirror capabilities are exposed through MCP by shelling out
+		// to the companion CLI binary.
+		"command_mirror_capabilities": []map[string]string{
+			{"name": "User investigation bundle", "command": "investigate user", "description": "Assemble a public Roblox user's identity, avatar, groups, badges, inventory visibility, and thumbnails in one result.", "rationale": "This correlates records spread across Roblox API hosts into one provenance-preserving investigation.", "via": "mcp-command-mirror"},
+			{"name": "Group due diligence", "command": "investigate group", "description": "Resolve a Roblox group, its owner, roles, and other public context in one command.", "rationale": "This joins group and owner identity records that otherwise require multiple API calls.", "via": "mcp-command-mirror"},
+			{"name": "Creator catalog footprint", "command": "catalog creator-footprint", "description": "Summarize a Roblox creator's public games, bundles, and catalog-facing identity in one result.", "rationale": "This correlates creator-attributed records across Roblox game and catalog resource families.", "via": "mcp-command-mirror"},
+			{"name": "Game ecosystem map", "command": "ecosystem game", "description": "Build a game-centered view of public universe details, creator context, media, and related badges.", "rationale": "This exploits Roblox-specific relationships across games, creators, badges, and thumbnails.", "via": "mcp-command-mirror"},
+			{"name": "Relationship overlap", "command": "network overlap", "description": "Find shared public groups and relationship records between two locally synced Roblox users.", "rationale": "A local join can reveal relationships spanning two users that no single endpoint returns.", "via": "mcp-command-mirror"},
+		},
+		"playbook": []map[string]string{
+			{"topic": "User investigation bundle", "insight": "This correlates records spread across Roblox API hosts into one provenance-preserving investigation."},
+			{"topic": "Group due diligence", "insight": "This joins group and owner identity records that otherwise require multiple API calls."},
+			{"topic": "Creator catalog footprint", "insight": "This correlates creator-attributed records across Roblox game and catalog resource families."},
+			{"topic": "Game ecosystem map", "insight": "This exploits Roblox-specific relationships across games, creators, badges, and thumbnails."},
+			{"topic": "Relationship overlap", "insight": "A local join can reveal relationships spanning two users that no single endpoint returns."},
 		},
 	}
 	return toolResultJSON(ctx)

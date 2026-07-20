@@ -31,7 +31,7 @@ func newMetadataPromotedCmd(flags *rootFlags) *cobra.Command {
 			if flagTargetUserId != "" {
 				params["targetUserId"] = formatCLIParamValue(flagTargetUserId)
 			}
-			data, prov, err := resolveReadWithStrategy(cmd.Context(), c, flags, "auto", "metadata", true, path, params, nil, cmd.ErrOrStderr())
+			data, prov, err := resolveReadWithStrategyAndResponsePath(cmd.Context(), c, flags, "auto", "metadata", true, path, params, nil, "", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -78,7 +78,7 @@ func newMetadataPromotedCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 	cmd.Flags().StringVar(&flagTargetUserId, "target-user-id", "0", "Target user id")

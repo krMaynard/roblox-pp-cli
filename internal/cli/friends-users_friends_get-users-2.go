@@ -25,21 +25,35 @@ func newFriendsUsersFriendsGetUsers2Cmd(flags *rootFlags) *cobra.Command {
 		Annotations: map[string]string{"pp:endpoint": "friends.get-users-2", "pp:method": "GET", "pp:path": "https://friends.roblox.com/v1/users/{userId}/friends/find", "mcp:read-only": "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
-				return cmd.Help()
+				// A missing required positional is a usage error in every output
+				// mode (matches command_promoted.go.tmpl). Machine callers
+				// (--json/--agent) also get a JSON error envelope on stdout;
+				// usageErr sets exit 2.
+				if flags.asJSON {
+					if printErr := printJSONFiltered(cmd.OutOrStdout(), map[string]any{
+						"error": "missing required argument",
+						"usage": fmt.Sprintf("%s%s", cmd.CommandPath(), " <userId>"),
+					}, flags); printErr != nil {
+						return printErr
+					}
+				}
+				return usageErr(fmt.Errorf("missing required argument\nUsage: %s%s", cmd.CommandPath(), " <userId>"))
 			}
+			path := "https://friends.roblox.com/v1/users/{userId}/friends/find"
+			if len(args) < 1 || args[0] == "" {
+				return usageErr(fmt.Errorf("userId is required\nUsage: %s <%s>", cmd.CommandPath(), "userId"))
+			}
+			path = replacePathParam(path, "userId", args[0])
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://friends.roblox.com/v1/users/{userId}/friends/find"
-			path = replacePathParam(path, "userId", args[0])
-			data, prov, err := resolvePaginatedReadWithStrategy(cmd.Context(), c, flags, "auto", "friends", path, map[string]string{
+			data, prov, err := resolvePaginatedReadWithStrategy(cmd.Context(), c, flags, "live", "friends", path, map[string]string{
 				"userSort":        formatCLIParamValue(flagUserSort),
 				"cursor":          formatCLIParamValue(flagCursor),
 				"limit":           formatCLIParamValue(flagLimit),
 				"findFriendsType": formatCLIParamValue(flagFindFriendsType),
-			}, nil, flagAll, "cursor", "cursor", "limit", "NextCursor", "HasMore", cmd.ErrOrStderr())
+			}, nil, flagAll, "cursor", "cursor", "limit", 50, "NextCursor", "HasMore", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -84,7 +98,7 @@ func newFriendsUsersFriendsGetUsers2Cmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 	cmd.Flags().IntVar(&flagUserSort, "user-sort", 2, "Specifies how to sort the returned friends. (one of: 0, 1, 2)")

@@ -24,7 +24,19 @@ func newGroups2RolesGetGroups4Cmd(flags *rootFlags) *cobra.Command {
 		Annotations: map[string]string{"pp:endpoint": "roles.get-groups-4", "pp:method": "GET", "pp:path": "https://groups.roblox.com/v1/groups/{groupId}/roles/{roleSetId}/users", "mcp:read-only": "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
-				return cmd.Help()
+				// A missing required positional is a usage error in every output
+				// mode (matches command_promoted.go.tmpl). Machine callers
+				// (--json/--agent) also get a JSON error envelope on stdout;
+				// usageErr sets exit 2.
+				if flags.asJSON {
+					if printErr := printJSONFiltered(cmd.OutOrStdout(), map[string]any{
+						"error": "missing required argument",
+						"usage": fmt.Sprintf("%s%s", cmd.CommandPath(), " <groupId> <roleSetId>"),
+					}, flags); printErr != nil {
+						return printErr
+					}
+				}
+				return usageErr(fmt.Errorf("missing required argument\nUsage: %s%s", cmd.CommandPath(), " <groupId> <roleSetId>"))
 			}
 			if cmd.Flags().Changed("sort-order") {
 				allowedSortOrder := []string{"Asc", "Desc"}
@@ -39,22 +51,24 @@ func newGroups2RolesGetGroups4Cmd(flags *rootFlags) *cobra.Command {
 					return fmt.Errorf("invalid value %q for --%s: must be one of %v", flagSortOrder, "sort-order", allowedSortOrder)
 				}
 			}
+			path := "https://groups.roblox.com/v1/groups/{groupId}/roles/{roleSetId}/users"
+			if len(args) < 1 || args[0] == "" {
+				return usageErr(fmt.Errorf("groupId is required\nUsage: %s <%s>", cmd.CommandPath(), "groupId"))
+			}
+			path = replacePathParam(path, "groupId", args[0])
+			if len(args) < 2 || args[1] == "" {
+				return usageErr(fmt.Errorf("roleSetId is required\nUsage: %s <%s>", cmd.CommandPath(), "roleSetId"))
+			}
+			path = replacePathParam(path, "roleSetId", args[1])
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://groups.roblox.com/v1/groups/{groupId}/roles/{roleSetId}/users"
-			path = replacePathParam(path, "groupId", args[0])
-			if len(args) < 2 {
-				return usageErr(fmt.Errorf("roleSetId is required\nUsage: %s <%s>", cmd.CommandPath(), "roleSetId"))
-			}
-			path = replacePathParam(path, "roleSetId", args[1])
-			data, prov, err := resolvePaginatedReadWithStrategy(cmd.Context(), c, flags, "auto", "roles", path, map[string]string{
+			data, prov, err := resolvePaginatedReadWithStrategy(cmd.Context(), c, flags, "live", "roles", path, map[string]string{
 				"limit":     formatCLIParamValue(flagLimit),
 				"cursor":    formatCLIParamValue(flagCursor),
 				"sortOrder": formatCLIParamValue(flagSortOrder),
-			}, nil, flagAll, "cursor", "cursor", "limit", "", "", cmd.ErrOrStderr())
+			}, nil, flagAll, "cursor", "cursor", "limit", 10, "", "", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -99,7 +113,7 @@ func newGroups2RolesGetGroups4Cmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 	cmd.Flags().IntVar(&flagLimit, "limit", 10, "The number of results per request. (one of: 10, 25, 50, 100)")

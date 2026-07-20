@@ -32,13 +32,18 @@ func newCatalogPromotedCmd(flags *rootFlags) *cobra.Command {
 			// rather than through resolveRead (GET-only internally); a
 			// body-aware cached read helper is filed as #425 for when a
 			// second store-backed POST-search consumer ships.
-			body := map[string]any{}
+			bodyMap := map[string]any{}
+			var body any = bodyMap
 			if bodyItems != "" {
 				var parsedItems any
 				if err := json.Unmarshal([]byte(bodyItems), &parsedItems); err != nil {
 					return fmt.Errorf("parsing --items JSON: %w", err)
 				}
-				body["items"] = parsedItems
+				asArray, ok := parsedItems.([]any)
+				if !ok {
+					return fmt.Errorf("--items must be a JSON array, got JSON %T", parsedItems)
+				}
+				bodyMap["items"] = asArray
 			}
 			data, statusCode, err := c.PostWithParams(cmd.Context(), path, params, body)
 
@@ -96,12 +101,13 @@ func newCatalogPromotedCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 	cmd.Flags().StringVar(&bodyItems, "items", "", "The items to retrieve details for. Each endpoint has an item count limit per request.")
 
 	// Wire sibling endpoints and sub-resources as subcommands
+	cmd.AddCommand(newNovelCatalogCreatorFootprintCmd(flags))
 
 	return cmd
 }

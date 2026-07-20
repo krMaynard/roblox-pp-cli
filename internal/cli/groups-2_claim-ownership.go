@@ -11,7 +11,7 @@ func newGroups2ClaimOwnershipCmd(flags *rootFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "claim-ownership",
 		Short:       "Create claim ownership for groups 2",
-		Annotations: map[string]string{"mcp:read-only": "true"},
+		Annotations: map[string]string{"mcp:read-only": "true", "pp:typed-exit-codes": "0,2"},
 		RunE:        parentNoSubcommandRunE(flags),
 	}
 

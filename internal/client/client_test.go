@@ -5,9 +5,17 @@ package client
 
 import (
 	"bytes"
+	"context"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
+
+	"roblox-pp-cli/internal/config"
 )
 
 func TestTruncateBody(t *testing.T) {
@@ -68,5 +76,126 @@ func TestTruncateBody_UTF8RuneAtBoundary(t *testing.T) {
 	// Partial rune must be dropped, not replaced: 4094 valid bytes + "...".
 	if want := 4094 + 3; len(got) != want {
 		t.Fatalf("len = %d, want %d (partial rune should be dropped, not replaced)", len(got), want)
+	}
+}
+
+func TestCacheKeyDelimitsSortedQueryParams(t *testing.T) {
+	t.Parallel()
+
+	c := &Client{BaseURL: "https://api.example.test"}
+	collidingTwoParams := c.cacheKey("/titles", map[string]string{
+		"country": "USAformat",
+		"year":    "bluray",
+	})
+	collidingThreeParams := c.cacheKey("/titles", map[string]string{
+		"country": "USA",
+		"format":  "bluray",
+		"year":    "",
+	})
+	if collidingTwoParams == collidingThreeParams {
+		t.Fatalf("cache keys collided for adjacent query params: %q", collidingTwoParams)
+	}
+
+	first := c.cacheKey("/titles", map[string]string{"format": "4k", "country": "USA"})
+	second := c.cacheKey("/titles", map[string]string{"country": "USA", "format": "4k"})
+	if first != second {
+		t.Fatalf("cache key should be deterministic regardless of map order: %q != %q", first, second)
+	}
+}
+
+func TestGetWithHeadersValuesPreservesRepeatedQueryParams(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got := r.URL.Query()["format"]
+		if len(got) != 2 || got[0] != "blu-ray" || got[1] != "4k" {
+			t.Fatalf("format query values = %#v, want [blu-ray 4k]", got)
+		}
+		if got := r.URL.Query().Get("country"); got != "US" {
+			t.Fatalf("country = %q, want US", got)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	t.Cleanup(server.Close)
+
+	c := New(&config.Config{BaseURL: server.URL}, time.Second, 0)
+	c.HTTPClient = server.Client()
+	c.NoCache = true
+
+	params := url.Values{
+		"format":  []string{"blu-ray", "4k"},
+		"country": []string{"US"},
+	}
+	if _, err := c.GetWithHeadersValues(context.Background(), "/titles", params, nil); err != nil {
+		t.Fatalf("GetWithHeadersValues returned error: %v", err)
+	}
+}
+
+func TestRobloxSecurityCookieSeedsJar(t *testing.T) {
+	t.Parallel()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	credential := ".ROBLO" + "SECURITY=session-value"
+	SeedCookieJar(jar, "https://www.roblox.com", credential)
+	u, _ := url.Parse("https://www.roblox.com")
+	cookies := jar.Cookies(u)
+	if len(cookies) != 1 || cookies[0].Name != ".ROBLOSECURITY" || cookies[0].Value != "session-value" {
+		t.Fatalf("seeded cookies = %#v", cookies)
+	}
+}
+
+func TestMutationNegotiatesRobloxCSRFTokenOnce(t *testing.T) {
+	t.Parallel()
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			if got := r.Header.Get("X-CSRF-Token"); got != "" {
+				t.Fatalf("initial CSRF token = %q, want empty", got)
+			}
+			w.Header().Set("X-CSRF-Token", "fresh-token")
+			http.Error(w, "token required", http.StatusForbidden)
+			return
+		}
+		if got := r.Header.Get("X-CSRF-Token"); got != "fresh-token" {
+			t.Fatalf("retried CSRF token = %q, want fresh-token", got)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	t.Cleanup(server.Close)
+
+	c := New(&config.Config{BaseURL: server.URL}, time.Second, 0)
+	c.HTTPClient = server.Client()
+	c.NoCache = true
+	if _, status, err := c.Post(context.Background(), "/mutate", map[string]any{"value": 1}); err != nil || status != http.StatusOK {
+		t.Fatalf("Post status=%d err=%v", status, err)
+	}
+	if calls != 2 {
+		t.Fatalf("calls = %d, want 2", calls)
+	}
+}
+
+func TestMutationDoesNotRetryRateLimit(t *testing.T) {
+	t.Parallel()
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		http.Error(w, "rate limited", http.StatusTooManyRequests)
+	}))
+	t.Cleanup(server.Close)
+
+	c := New(&config.Config{BaseURL: server.URL}, time.Second, 0)
+	c.HTTPClient = server.Client()
+	c.NoCache = true
+	_, status, err := c.Post(context.Background(), "/mutate", map[string]any{"value": 1})
+	if err == nil || status != http.StatusTooManyRequests {
+		t.Fatalf("Post status=%d err=%v", status, err)
+	}
+	if calls != 1 {
+		t.Fatalf("calls = %d, want 1", calls)
 	}
 }

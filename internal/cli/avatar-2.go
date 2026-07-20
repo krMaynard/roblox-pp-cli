@@ -12,7 +12,7 @@ func newAvatar2Cmd(flags *rootFlags) *cobra.Command {
 		Use:         "avatar-2",
 		Short:       "List, get, and create avatar 2",
 		Hidden:      true,
-		Annotations: map[string]string{"mcp:read-only": "true"},
+		Annotations: map[string]string{"mcp:read-only": "true", "pp:typed-exit-codes": "0,2"},
 		RunE:        parentNoSubcommandRunE(flags),
 	}
 

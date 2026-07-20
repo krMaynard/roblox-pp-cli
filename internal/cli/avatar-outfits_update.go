@@ -38,19 +38,33 @@ func newAvatarOutfitsUpdateCmd(flags *rootFlags) *cobra.Command {
 		Annotations: map[string]string{"pp:endpoint": "avatar-outfits.update", "pp:method": "PATCH", "pp:path": "https://avatar.roblox.com/v2/outfits/{userOutfitId}"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
-				return cmd.Help()
+				// A missing required positional is a usage error in every output
+				// mode (matches command_promoted.go.tmpl). Machine callers
+				// (--json/--agent) also get a JSON error envelope on stdout;
+				// usageErr sets exit 2.
+				if flags.asJSON {
+					if printErr := printJSONFiltered(cmd.OutOrStdout(), map[string]any{
+						"error": "missing required argument",
+						"usage": fmt.Sprintf("%s%s", cmd.CommandPath(), " <userOutfitId>"),
+					}, flags); printErr != nil {
+						return printErr
+					}
+				}
+				return usageErr(fmt.Errorf("missing required argument\nUsage: %s%s", cmd.CommandPath(), " <userOutfitId>"))
 			}
 			if !stdinBody {
 			}
+			path := "https://avatar.roblox.com/v2/outfits/{userOutfitId}"
+			if len(args) < 1 || args[0] == "" {
+				return usageErr(fmt.Errorf("userOutfitId is required\nUsage: %s <%s>", cmd.CommandPath(), "userOutfitId"))
+			}
+			path = replacePathParam(path, "userOutfitId", args[0])
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://avatar.roblox.com/v2/outfits/{userOutfitId}"
-			path = replacePathParam(path, "userOutfitId", args[0])
 			params := map[string]string{}
-			var body map[string]any
+			var body any
 			if stdinBody {
 				stdinData, err := io.ReadAll(os.Stdin)
 				if err != nil {
@@ -62,13 +76,18 @@ func newAvatarOutfitsUpdateCmd(flags *rootFlags) *cobra.Command {
 				}
 				body = jsonBody
 			} else {
-				body = map[string]any{}
+				bodyMap := map[string]any{}
+				body = bodyMap
 				if bodyAssets != "" {
 					var parsedAssets any
 					if err := json.Unmarshal([]byte(bodyAssets), &parsedAssets); err != nil {
 						return fmt.Errorf("parsing --assets JSON: %w", err)
 					}
-					body["assets"] = parsedAssets
+					asArray, ok := parsedAssets.([]any)
+					if !ok {
+						return fmt.Errorf("--assets must be a JSON array, got JSON %T", parsedAssets)
+					}
+					bodyMap["assets"] = asArray
 				}
 				{
 					nestedBodyColors := map[string]any{}
@@ -91,17 +110,17 @@ func newAvatarOutfitsUpdateCmd(flags *rootFlags) *cobra.Command {
 						nestedBodyColors["torsoColorId"] = bodyBodyColorsTorsoColorId
 					}
 					if len(nestedBodyColors) > 0 {
-						body["bodyColors"] = nestedBodyColors
+						bodyMap["bodyColors"] = nestedBodyColors
 					}
 				}
 				if bodyName != "" {
-					body["name"] = bodyName
+					bodyMap["name"] = bodyName
 				}
 				if bodyOutfitType != 0 {
-					body["outfitType"] = bodyOutfitType
+					bodyMap["outfitType"] = bodyOutfitType
 				}
 				if bodyPlayerAvatarType != "" {
-					body["playerAvatarType"] = bodyPlayerAvatarType
+					bodyMap["playerAvatarType"] = bodyPlayerAvatarType
 				}
 				{
 					nestedScale := map[string]any{}
@@ -124,7 +143,7 @@ func newAvatarOutfitsUpdateCmd(flags *rootFlags) *cobra.Command {
 						nestedScale["width"] = bodyScaleWidth
 					}
 					if len(nestedScale) > 0 {
-						body["scale"] = nestedScale
+						bodyMap["scale"] = nestedScale
 					}
 				}
 			}
@@ -195,6 +214,9 @@ func newAvatarOutfitsUpdateCmd(flags *rootFlags) *cobra.Command {
 					"status":   statusCode,
 					"success":  statusCode >= 200 && statusCode < 300 && (partialFailure == nil || flags.allowPartialFailure),
 				}
+				if flags.agent {
+					envelope["meta"] = map[string]any{"source": "live"}
+				}
 				if partialFailure != nil {
 					envelope["partial_failure"] = partialFailure
 				}
@@ -233,7 +255,11 @@ func newAvatarOutfitsUpdateCmd(flags *rootFlags) *cobra.Command {
 				if len(filtered) > 0 {
 					var parsed any
 					if err := json.Unmarshal(filtered, &parsed); err == nil {
-						envelope["data"] = parsed
+						if flags.agent {
+							envelope["results"] = parsed
+						} else {
+							envelope["data"] = parsed
+						}
 					}
 				}
 				envelopeJSON, err := json.Marshal(envelope)

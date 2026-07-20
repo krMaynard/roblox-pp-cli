@@ -26,19 +26,33 @@ func newGroups2PayoutsCreateCmd(flags *rootFlags) *cobra.Command {
 		Annotations: map[string]string{"pp:endpoint": "payouts.create", "pp:method": "POST", "pp:path": "https://groups.roblox.com/v1/groups/{groupId}/payouts"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
-				return cmd.Help()
+				// A missing required positional is a usage error in every output
+				// mode (matches command_promoted.go.tmpl). Machine callers
+				// (--json/--agent) also get a JSON error envelope on stdout;
+				// usageErr sets exit 2.
+				if flags.asJSON {
+					if printErr := printJSONFiltered(cmd.OutOrStdout(), map[string]any{
+						"error": "missing required argument",
+						"usage": fmt.Sprintf("%s%s", cmd.CommandPath(), " <groupId>"),
+					}, flags); printErr != nil {
+						return printErr
+					}
+				}
+				return usageErr(fmt.Errorf("missing required argument\nUsage: %s%s", cmd.CommandPath(), " <groupId>"))
 			}
 			if !stdinBody {
 			}
+			path := "https://groups.roblox.com/v1/groups/{groupId}/payouts"
+			if len(args) < 1 || args[0] == "" {
+				return usageErr(fmt.Errorf("groupId is required\nUsage: %s <%s>", cmd.CommandPath(), "groupId"))
+			}
+			path = replacePathParam(path, "groupId", args[0])
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://groups.roblox.com/v1/groups/{groupId}/payouts"
-			path = replacePathParam(path, "groupId", args[0])
 			params := map[string]string{}
-			var body map[string]any
+			var body any
 			if stdinBody {
 				stdinData, err := io.ReadAll(os.Stdin)
 				if err != nil {
@@ -50,26 +64,35 @@ func newGroups2PayoutsCreateCmd(flags *rootFlags) *cobra.Command {
 				}
 				body = jsonBody
 			} else {
-				body = map[string]any{}
+				bodyMap := map[string]any{}
+				body = bodyMap
 				if bodyIdempotencyKey != "" {
-					body["IdempotencyKey"] = bodyIdempotencyKey
+					bodyMap["IdempotencyKey"] = bodyIdempotencyKey
 				}
 				if bodyPayoutType != 0 {
-					body["PayoutType"] = bodyPayoutType
+					bodyMap["PayoutType"] = bodyPayoutType
 				}
 				if bodyRecipients != "" {
 					var parsedRecipients any
 					if err := json.Unmarshal([]byte(bodyRecipients), &parsedRecipients); err != nil {
 						return fmt.Errorf("parsing --recipients JSON: %w", err)
 					}
-					body["Recipients"] = parsedRecipients
+					asArray, ok := parsedRecipients.([]any)
+					if !ok {
+						return fmt.Errorf("--recipients must be a JSON array, got JSON %T", parsedRecipients)
+					}
+					bodyMap["Recipients"] = asArray
 				}
 				if bodyWatermarkContributions != "" {
 					var parsedWatermarkContributions any
 					if err := json.Unmarshal([]byte(bodyWatermarkContributions), &parsedWatermarkContributions); err != nil {
 						return fmt.Errorf("parsing --watermark-contributions JSON: %w", err)
 					}
-					body["WatermarkContributions"] = parsedWatermarkContributions
+					asArray, ok := parsedWatermarkContributions.([]any)
+					if !ok {
+						return fmt.Errorf("--watermark-contributions must be a JSON array, got JSON %T", parsedWatermarkContributions)
+					}
+					bodyMap["WatermarkContributions"] = asArray
 				}
 			}
 			data, statusCode, err := c.PostWithParams(cmd.Context(), path, params, body)
@@ -139,6 +162,9 @@ func newGroups2PayoutsCreateCmd(flags *rootFlags) *cobra.Command {
 					"status":   statusCode,
 					"success":  statusCode >= 200 && statusCode < 300 && (partialFailure == nil || flags.allowPartialFailure),
 				}
+				if flags.agent {
+					envelope["meta"] = map[string]any{"source": "live"}
+				}
 				if partialFailure != nil {
 					envelope["partial_failure"] = partialFailure
 				}
@@ -177,7 +203,11 @@ func newGroups2PayoutsCreateCmd(flags *rootFlags) *cobra.Command {
 				if len(filtered) > 0 {
 					var parsed any
 					if err := json.Unmarshal(filtered, &parsed); err == nil {
-						envelope["data"] = parsed
+						if flags.agent {
+							envelope["results"] = parsed
+						} else {
+							envelope["data"] = parsed
+						}
 					}
 				}
 				envelopeJSON, err := json.Marshal(envelope)

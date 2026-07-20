@@ -25,7 +25,18 @@ func newBatchPromotedCmd(flags *rootFlags) *cobra.Command {
 			// instead of pflag's terse "required flag not set" error. Optional-
 			// only reads fall through so a bare call still executes; positional
 			// commands keep their existing usageErr (exit 2 + JSON envelope).
-			if cmd.Flags().NFlag() == 0 && len(args) == 0 && !flags.dryRun {
+			// Machine callers (--json/--agent, which sets asJSON) get a usage
+			// error + exit 2 instead of silent exit-0 help.
+			if !hasChangedLocalFlags(cmd) && len(args) == 0 && !flags.dryRun {
+				if flags.asJSON {
+					if printErr := printJSONFiltered(cmd.OutOrStdout(), map[string]any{
+						"error": "requires input",
+						"usage": cmd.CommandPath() + " --help",
+					}, flags); printErr != nil {
+						return printErr
+					}
+					return usageErr(fmt.Errorf("%q requires input; run %q for usage", cmd.CommandPath(), cmd.CommandPath()+" --help"))
+				}
 				return cmd.Help()
 			}
 			if !cmd.Flags().Changed("body-json") && !flags.dryRun {
@@ -42,17 +53,17 @@ func newBatchPromotedCmd(flags *rootFlags) *cobra.Command {
 			// rather than through resolveRead (GET-only internally); a
 			// body-aware cached read helper is filed as #425 for when a
 			// second store-backed POST-search consumer ships.
-			body := map[string]any{}
+			var body any = []any{}
 			if flagBodyJSON != "" {
 				var parsedBodyJSON any
 				if err := json.Unmarshal([]byte(flagBodyJSON), &parsedBodyJSON); err != nil {
 					return fmt.Errorf("parsing --body-json: %w", err)
 				}
-				asMap, ok := parsedBodyJSON.(map[string]any)
+				asArray, ok := parsedBodyJSON.([]any)
 				if !ok {
-					return fmt.Errorf("--body-json must be a JSON object, got JSON %T", parsedBodyJSON)
+					return fmt.Errorf("--body-json must be a JSON array, got JSON %T", parsedBodyJSON)
 				}
-				body = asMap
+				body = asArray
 			}
 			data, statusCode, err := c.PostWithParams(cmd.Context(), path, params, body)
 
@@ -110,10 +121,10 @@ func newBatchPromotedCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
-	cmd.Flags().StringVar(&flagBodyJSON, "body-json", "", "Provide the full request body as a JSON object string (this endpoint accepts a polymorphic schema: oneOf/anyOf)")
+	cmd.Flags().StringVar(&flagBodyJSON, "body-json", "", "Provide the full request body as a JSON array string (this endpoint accepts a polymorphic schema: oneOf/anyOf)")
 
 	// Wire sibling endpoints and sub-resources as subcommands
 

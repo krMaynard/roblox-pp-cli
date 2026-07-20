@@ -17,16 +17,15 @@ func newAvatarListCmd(flags *rootFlags) *cobra.Command {
 		Use:         "list",
 		Short:       "Returns details about the authenticated user's avatar.",
 		Example:     "  roblox-pp-cli avatar list",
-		Annotations: map[string]string{"pp:endpoint": "avatar.list", "pp:method": "GET", "pp:path": "https://avatar.roblox.com/v1/avatar", "mcp:read-only": "true"},
+		Annotations: map[string]string{"pp:endpoint": "avatar.list", "pp:method": "GET", "pp:path": "https://avatar.roblox.com/v1/avatar", "mcp:read-only": "true", "pp:requires-tier": "browser-session"},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			path := "https://avatar.roblox.com/v1/avatar"
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://avatar.roblox.com/v1/avatar"
 			params := map[string]string{}
-			data, prov, err := resolveReadWithStrategy(cmd.Context(), c, flags, "auto", "avatar", true, path, params, nil, cmd.ErrOrStderr())
+			data, prov, err := resolveReadWithStrategyAndResponsePath(cmd.Context(), c, flags, "auto", "avatar", true, path, params, nil, "", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -71,7 +70,7 @@ func newAvatarListCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 

@@ -55,7 +55,7 @@ and full resync. After archiving, use 'search' for instant full-text search.`,
 			}
 			defer s.Close()
 
-			resources := []string{"asset-to-category", "asset-to-subcategory", "avatar", "avatar-2", "avatar-metadata", "avatar-rules", "badges-2", "birthdate", "catalog-search", "categories", "description", "economy-user", "gender", "groups-2", "groups-2-metadata", "groups-user", "metadata", "my", "my-friends-requests", "my-new-friend-requests-count", "my-trusted-friends-count", "my-trusted-friends-requests", "subcategories", "user", "user-trusted-friend-requests-count", "users", "users-authenticated-age-bracket", "users-authenticated-country-code"}
+			resources := []string{"asset-to-category", "asset-to-subcategory", "avatar", "avatar-2", "avatar-metadata", "avatar-rules", "badges-2", "birthdate", "catalog-search", "categories", "description", "economy-user", "gender", "groups-2", "groups-2-metadata", "groups-user", "metadata", "my", "my-friends-requests", "my-new-friend-requests-count", "my-trusted-friends-count", "my-trusted-friends-requests", "subcategories", "user", "user-trusted-friend-requests-count", "users", "users-authenticated-age-bracket", "users-authenticated-country-code", "users-authenticated-roles"}
 			totalSynced := 0
 			syncEventWriter := cmd.OutOrStdout()
 			if flags.asJSON {
@@ -72,7 +72,7 @@ and full resync. After archiving, use 'search' for instant full-text search.`,
 			}
 
 			for _, resource := range resources {
-				res := syncResource(cmd.Context(), c, s, resource, "", full, 100, false, nil, syncEventWriter)
+				res := syncResource(cmd.Context(), c, s, resource, "", full, 100, false, false, nil, syncEventWriter)
 				if res.Err != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "  %s: error: %v\n", resource, res.Err)
 					continue
@@ -101,7 +101,7 @@ and full resync. After archiving, use 'search' for instant full-text search.`,
 		},
 	}
 
-	cmd.Flags().StringVar(&dbPath, "db", "", "Database path (default: ~/.local/share/roblox-pp-cli/data.db)")
+	cmd.Flags().StringVar(&dbPath, "db", "", "SQLite database file path (default: resolved data directory data.db)")
 	cmd.Flags().BoolVar(&full, "full", false, "Full re-archive (ignore previous sync state)")
 
 	return cmd
@@ -157,7 +157,7 @@ func newWorkflowStatusCmd(flags *rootFlags) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&dbPath, "db", "", "Database path")
+	cmd.Flags().StringVar(&dbPath, "db", "", "SQLite database file path (default: resolved data directory data.db)")
 
 	return cmd
 }

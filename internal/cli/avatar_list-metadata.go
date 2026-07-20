@@ -19,14 +19,13 @@ func newAvatarListMetadataCmd(flags *rootFlags) *cobra.Command {
 		Example:     "  roblox-pp-cli avatar list-metadata",
 		Annotations: map[string]string{"pp:endpoint": "avatar.list-metadata", "pp:method": "GET", "pp:path": "https://avatar.roblox.com/v1/avatar/metadata", "mcp:read-only": "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			path := "https://avatar.roblox.com/v1/avatar/metadata"
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://avatar.roblox.com/v1/avatar/metadata"
 			params := map[string]string{}
-			data, prov, err := resolveReadWithStrategy(cmd.Context(), c, flags, "auto", "avatar", false, path, params, nil, cmd.ErrOrStderr())
+			data, prov, err := resolveReadWithStrategyAndResponsePath(cmd.Context(), c, flags, "auto", "avatar", false, path, params, nil, "", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -71,7 +70,7 @@ func newAvatarListMetadataCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 

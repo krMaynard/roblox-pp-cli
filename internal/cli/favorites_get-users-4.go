@@ -24,24 +24,38 @@ func newFavoritesGetUsers4Cmd(flags *rootFlags) *cobra.Command {
 		Annotations: map[string]string{"pp:endpoint": "favorites.get-users-4", "pp:method": "GET", "pp:path": "https://catalog.roblox.com/v1/favorites/users/{userId}/favorites/{subtypeId}/bundles", "mcp:read-only": "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
-				return cmd.Help()
+				// A missing required positional is a usage error in every output
+				// mode (matches command_promoted.go.tmpl). Machine callers
+				// (--json/--agent) also get a JSON error envelope on stdout;
+				// usageErr sets exit 2.
+				if flags.asJSON {
+					if printErr := printJSONFiltered(cmd.OutOrStdout(), map[string]any{
+						"error": "missing required argument",
+						"usage": fmt.Sprintf("%s%s", cmd.CommandPath(), " <userId> <subtypeId>"),
+					}, flags); printErr != nil {
+						return printErr
+					}
+				}
+				return usageErr(fmt.Errorf("missing required argument\nUsage: %s%s", cmd.CommandPath(), " <userId> <subtypeId>"))
 			}
+			path := "https://catalog.roblox.com/v1/favorites/users/{userId}/favorites/{subtypeId}/bundles"
+			if len(args) < 1 || args[0] == "" {
+				return usageErr(fmt.Errorf("userId is required\nUsage: %s <%s>", cmd.CommandPath(), "userId"))
+			}
+			path = replacePathParam(path, "userId", args[0])
+			if len(args) < 2 || args[1] == "" {
+				return usageErr(fmt.Errorf("subtypeId is required\nUsage: %s <%s>", cmd.CommandPath(), "subtypeId"))
+			}
+			path = replacePathParam(path, "subtypeId", args[1])
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://catalog.roblox.com/v1/favorites/users/{userId}/favorites/{subtypeId}/bundles"
-			path = replacePathParam(path, "userId", args[0])
-			if len(args) < 2 {
-				return usageErr(fmt.Errorf("subtypeId is required\nUsage: %s <%s>", cmd.CommandPath(), "subtypeId"))
-			}
-			path = replacePathParam(path, "subtypeId", args[1])
-			data, prov, err := resolvePaginatedReadWithStrategy(cmd.Context(), c, flags, "auto", "favorites", path, map[string]string{
+			data, prov, err := resolvePaginatedReadWithStrategy(cmd.Context(), c, flags, "live", "favorites", path, map[string]string{
 				"itemsPerPage": formatCLIParamValue(flagItemsPerPage),
 				"cursor":       formatCLIParamValue(flagCursor),
 				"isPrevious":   formatCLIParamValue(flagIsPrevious),
-			}, nil, flagAll, "cursor", "cursor", "", "nextCursor", "", cmd.ErrOrStderr())
+			}, nil, flagAll, "cursor", "cursor", "", 100, "nextCursor", "", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -86,7 +100,7 @@ func newFavoritesGetUsers4Cmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 	cmd.Flags().IntVar(&flagItemsPerPage, "items-per-page", 24, "Items per page")

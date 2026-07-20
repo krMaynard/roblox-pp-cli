@@ -27,14 +27,13 @@ func newBirthdateCreateCmd(flags *rootFlags) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !stdinBody {
 			}
+			path := "/v1/birthdate"
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "/v1/birthdate"
 			params := map[string]string{}
-			var body map[string]any
+			var body any
 			if stdinBody {
 				stdinData, err := io.ReadAll(os.Stdin)
 				if err != nil {
@@ -46,18 +45,19 @@ func newBirthdateCreateCmd(flags *rootFlags) *cobra.Command {
 				}
 				body = jsonBody
 			} else {
-				body = map[string]any{}
+				bodyMap := map[string]any{}
+				body = bodyMap
 				if bodyBirthDay != 0 {
-					body["birthDay"] = bodyBirthDay
+					bodyMap["birthDay"] = bodyBirthDay
 				}
 				if bodyBirthMonth != 0 {
-					body["birthMonth"] = bodyBirthMonth
+					bodyMap["birthMonth"] = bodyBirthMonth
 				}
 				if bodyBirthYear != 0 {
-					body["birthYear"] = bodyBirthYear
+					bodyMap["birthYear"] = bodyBirthYear
 				}
 				if bodyPassword != "" {
-					body["password"] = bodyPassword
+					bodyMap["password"] = bodyPassword
 				}
 			}
 			data, statusCode, err := c.PostWithParams(cmd.Context(), path, params, body)
@@ -127,6 +127,9 @@ func newBirthdateCreateCmd(flags *rootFlags) *cobra.Command {
 					"status":   statusCode,
 					"success":  statusCode >= 200 && statusCode < 300 && (partialFailure == nil || flags.allowPartialFailure),
 				}
+				if flags.agent {
+					envelope["meta"] = map[string]any{"source": "live"}
+				}
 				if partialFailure != nil {
 					envelope["partial_failure"] = partialFailure
 				}
@@ -165,7 +168,11 @@ func newBirthdateCreateCmd(flags *rootFlags) *cobra.Command {
 				if len(filtered) > 0 {
 					var parsed any
 					if err := json.Unmarshal(filtered, &parsed); err == nil {
-						envelope["data"] = parsed
+						if flags.agent {
+							envelope["results"] = parsed
+						} else {
+							envelope["data"] = parsed
+						}
 					}
 				}
 				envelopeJSON, err := json.Marshal(envelope)

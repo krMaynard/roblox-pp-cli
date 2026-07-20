@@ -24,7 +24,19 @@ func newInventoryAssetsOwnersGetCmd(flags *rootFlags) *cobra.Command {
 		Annotations: map[string]string{"pp:endpoint": "owners.get", "pp:method": "GET", "pp:path": "https://inventory.roblox.com/v2/assets/{assetId}/owners", "mcp:read-only": "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
-				return cmd.Help()
+				// A missing required positional is a usage error in every output
+				// mode (matches command_promoted.go.tmpl). Machine callers
+				// (--json/--agent) also get a JSON error envelope on stdout;
+				// usageErr sets exit 2.
+				if flags.asJSON {
+					if printErr := printJSONFiltered(cmd.OutOrStdout(), map[string]any{
+						"error": "missing required argument",
+						"usage": fmt.Sprintf("%s%s", cmd.CommandPath(), " <assetId>"),
+					}, flags); printErr != nil {
+						return printErr
+					}
+				}
+				return usageErr(fmt.Errorf("missing required argument\nUsage: %s%s", cmd.CommandPath(), " <assetId>"))
 			}
 			if cmd.Flags().Changed("sort-order") {
 				allowedSortOrder := []string{"Asc", "Desc"}
@@ -39,18 +51,20 @@ func newInventoryAssetsOwnersGetCmd(flags *rootFlags) *cobra.Command {
 					return fmt.Errorf("invalid value %q for --%s: must be one of %v", flagSortOrder, "sort-order", allowedSortOrder)
 				}
 			}
+			path := "https://inventory.roblox.com/v2/assets/{assetId}/owners"
+			if len(args) < 1 || args[0] == "" {
+				return usageErr(fmt.Errorf("assetId is required\nUsage: %s <%s>", cmd.CommandPath(), "assetId"))
+			}
+			path = replacePathParam(path, "assetId", args[0])
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://inventory.roblox.com/v2/assets/{assetId}/owners"
-			path = replacePathParam(path, "assetId", args[0])
-			data, prov, err := resolvePaginatedReadWithStrategy(cmd.Context(), c, flags, "auto", "owners", path, map[string]string{
+			data, prov, err := resolvePaginatedReadWithStrategy(cmd.Context(), c, flags, "live", "owners", path, map[string]string{
 				"limit":     formatCLIParamValue(flagLimit),
 				"cursor":    formatCLIParamValue(flagCursor),
 				"sortOrder": formatCLIParamValue(flagSortOrder),
-			}, nil, flagAll, "cursor", "cursor", "limit", "", "", cmd.ErrOrStderr())
+			}, nil, flagAll, "cursor", "cursor", "limit", 10, "", "", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -95,7 +109,7 @@ func newInventoryAssetsOwnersGetCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 	cmd.Flags().IntVar(&flagLimit, "limit", 10, "The number of results per request. (one of: 10, 25, 50, 100)")

@@ -19,14 +19,13 @@ func newGroups2ListSearch3Cmd(flags *rootFlags) *cobra.Command {
 		Example:     "  roblox-pp-cli groups-2 list-search-3",
 		Annotations: map[string]string{"pp:endpoint": "groups-2.list-search-3", "pp:method": "GET", "pp:path": "https://groups.roblox.com/v1/groups/search/metadata", "mcp:read-only": "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			path := "https://groups.roblox.com/v1/groups/search/metadata"
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://groups.roblox.com/v1/groups/search/metadata"
 			params := map[string]string{}
-			data, prov, err := resolveReadWithStrategy(cmd.Context(), c, flags, "auto", "groups-2", false, path, params, nil, cmd.ErrOrStderr())
+			data, prov, err := resolveReadWithStrategyAndResponsePath(cmd.Context(), c, flags, "auto", "groups-2", true, path, params, nil, "SuggestedGroupKeywords", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -71,7 +70,7 @@ func newGroups2ListSearch3Cmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 

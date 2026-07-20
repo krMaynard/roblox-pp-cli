@@ -26,7 +26,7 @@ func newInventoryPromotedCmd(flags *rootFlags) *cobra.Command {
 			}
 
 			path := "https://inventory.roblox.com/v2/inventory/asset/{assetId}"
-			if len(args) < 1 {
+			if len(args) < 1 || args[0] == "" {
 				// JSON envelope: {error, usage}. Written first; the
 				// usageErr return preserves exit code 2 across modes.
 				if flags.asJSON {
@@ -89,7 +89,7 @@ func newInventoryPromotedCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 

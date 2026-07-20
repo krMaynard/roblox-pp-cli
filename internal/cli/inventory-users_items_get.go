@@ -21,22 +21,36 @@ func newInventoryUsersItemsGetCmd(flags *rootFlags) *cobra.Command {
 		Annotations: map[string]string{"pp:endpoint": "items.get", "pp:method": "GET", "pp:path": "https://inventory.roblox.com/v1/users/{userId}/items/{itemType}/{itemTargetId}", "mcp:read-only": "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
-				return cmd.Help()
+				// A missing required positional is a usage error in every output
+				// mode (matches command_promoted.go.tmpl). Machine callers
+				// (--json/--agent) also get a JSON error envelope on stdout;
+				// usageErr sets exit 2.
+				if flags.asJSON {
+					if printErr := printJSONFiltered(cmd.OutOrStdout(), map[string]any{
+						"error": "missing required argument",
+						"usage": fmt.Sprintf("%s%s", cmd.CommandPath(), " <userId> <itemTargetId>"),
+					}, flags); printErr != nil {
+						return printErr
+					}
+				}
+				return usageErr(fmt.Errorf("missing required argument\nUsage: %s%s", cmd.CommandPath(), " <userId> <itemTargetId>"))
 			}
+			path := "https://inventory.roblox.com/v1/users/{userId}/items/{itemType}/{itemTargetId}"
+			if len(args) < 1 || args[0] == "" {
+				return usageErr(fmt.Errorf("userId is required\nUsage: %s <%s>", cmd.CommandPath(), "userId"))
+			}
+			path = replacePathParam(path, "userId", args[0])
+			if len(args) < 2 || args[1] == "" {
+				return usageErr(fmt.Errorf("itemTargetId is required\nUsage: %s <%s>", cmd.CommandPath(), "itemTargetId"))
+			}
+			path = replacePathParam(path, "itemTargetId", args[1])
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://inventory.roblox.com/v1/users/{userId}/items/{itemType}/{itemTargetId}"
-			path = replacePathParam(path, "userId", args[0])
-			if len(args) < 2 {
-				return usageErr(fmt.Errorf("itemTargetId is required\nUsage: %s <%s>", cmd.CommandPath(), "itemTargetId"))
-			}
-			path = replacePathParam(path, "itemTargetId", args[1])
 			path = replacePathParam(path, "itemType", formatCLIParamValue(flagItemType))
 			params := map[string]string{}
-			data, prov, err := resolveReadWithStrategy(cmd.Context(), c, flags, "auto", "items", false, path, params, nil, cmd.ErrOrStderr())
+			data, prov, err := resolveReadWithStrategyAndResponsePath(cmd.Context(), c, flags, "live", "items", false, path, params, nil, "data", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -81,7 +95,7 @@ func newInventoryUsersItemsGetCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 	cmd.Flags().IntVar(&flagItemType, "item-type", 0, "Type of the item in question (i.e. Asset, GamePass, Badge, Bundle) (one of: 0, 1, 2, 3, 4)")

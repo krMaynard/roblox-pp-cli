@@ -26,22 +26,36 @@ func newAvatar2GetUsersCmd(flags *rootFlags) *cobra.Command {
 		Annotations: map[string]string{"pp:endpoint": "avatar-2.get-users", "pp:method": "GET", "pp:path": "https://avatar.roblox.com/v2/avatar/users/{userId}/outfits", "mcp:read-only": "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
-				return cmd.Help()
+				// A missing required positional is a usage error in every output
+				// mode (matches command_promoted.go.tmpl). Machine callers
+				// (--json/--agent) also get a JSON error envelope on stdout;
+				// usageErr sets exit 2.
+				if flags.asJSON {
+					if printErr := printJSONFiltered(cmd.OutOrStdout(), map[string]any{
+						"error": "missing required argument",
+						"usage": fmt.Sprintf("%s%s", cmd.CommandPath(), " <userId>"),
+					}, flags); printErr != nil {
+						return printErr
+					}
+				}
+				return usageErr(fmt.Errorf("missing required argument\nUsage: %s%s", cmd.CommandPath(), " <userId>"))
 			}
+			path := "https://avatar.roblox.com/v2/avatar/users/{userId}/outfits"
+			if len(args) < 1 || args[0] == "" {
+				return usageErr(fmt.Errorf("userId is required\nUsage: %s <%s>", cmd.CommandPath(), "userId"))
+			}
+			path = replacePathParam(path, "userId", args[0])
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://avatar.roblox.com/v2/avatar/users/{userId}/outfits"
-			path = replacePathParam(path, "userId", args[0])
-			data, prov, err := resolvePaginatedReadWithStrategy(cmd.Context(), c, flags, "auto", "avatar-2", path, map[string]string{
+			data, prov, err := resolvePaginatedReadWithStrategy(cmd.Context(), c, flags, "live", "avatar-2", path, map[string]string{
 				"paginationToken": formatCLIParamValue(flagPaginationToken),
 				"outfitType":      formatCLIParamValue(flagOutfitType),
 				"page":            formatCLIParamValue(flagPage),
 				"itemsPerPage":    formatCLIParamValue(flagItemsPerPage),
 				"isEditable":      formatCLIParamValue(flagIsEditable),
-			}, nil, flagAll, "page", "page", "", "", "", cmd.ErrOrStderr())
+			}, nil, flagAll, "page", "page", "", 100, "", "", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -86,7 +100,7 @@ func newAvatar2GetUsersCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 	cmd.Flags().StringVar(&flagPaginationToken, "pagination-token", "", "The token received from the response to get the next page. For the first request, this value should be empty.")

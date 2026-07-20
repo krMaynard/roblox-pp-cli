@@ -8,18 +8,42 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/pelletier/go-toml/v2"
+	"roblox-pp-cli/internal/cliutil"
 )
 
 type Config struct {
-	BaseURL       string            `toml:"base_url"`
-	AuthHeaderVal string            `toml:"auth_header"`
-	Headers       map[string]string `toml:"headers,omitempty"`
-	AuthSource    string            `toml:"-"`
-	Path          string            `toml:"-"`
-	envOverrides  map[string]bool   `toml:"-"`
-	fileConfig    *Config           `toml:"-"`
+	BaseURL            string            `toml:"base_url"`
+	AuthHeaderVal      string            `toml:"auth_header"`
+	Headers            map[string]string `toml:"headers,omitempty"`
+	AuthSource         string            `toml:"-"`
+	CredentialSource   string            `toml:"-"`
+	AgentcookieManaged bool              `toml:"-"`
+	// configOwner records which on-disk file parseConfigData populated this
+	// config from ("config-kind path" or "legacy config path") so the
+	// credential-source fallback below reports where config-stored
+	// credentials actually live. Unexported: never persisted.
+	configOwner string
+	// legacySourcePath records the legacy config path when Load fell
+	// back to it. Used by save() to scrub credential fields from the
+	// old location after relocation. Unexported: never persisted.
+	legacySourcePath string
+	AccessToken      string          `toml:"access_token"`
+	RefreshToken     string          `toml:"refresh_token"`
+	TokenExpiry      time.Time       `toml:"token_expiry"`
+	ClientID         string          `toml:"client_id"`
+	ClientSecret     string          `toml:"client_secret"`
+	Path             string          `toml:"-"`
+	envOverrides     map[string]bool `toml:"-"`
+	fileConfig       *Config         `toml:"-"`
+	RobloxCookies    string          `toml:"cookies"`
+	// TemplateVars holds the runtime values for {placeholder} markers in
+	// BaseURL and the request path (e.g. Shopify's {shop}/{version}). Populated
+	// at Load() time from env vars; consumed by the client's buildURL helper.
+	// Stored as a serializable map so non-default values survive a config save.
+	TemplateVars map[string]string `toml:"template_vars,omitempty"`
 }
 
 func Load(configPath string) (*Config, error) {
@@ -28,28 +52,91 @@ func Load(configPath string) (*Config, error) {
 	}
 
 	// Resolve config path
-	path := configPath
-	if path == "" {
-		path = os.Getenv("ROBLOX_CONFIG")
-	}
-	if path == "" {
-		home, _ := os.UserHomeDir()
-		path = filepath.Join(home, ".config", "roblox-pp-cli", "config.toml")
+	path, explicitConfigFile, err := resolveConfigPath(configPath)
+	if err != nil {
+		return nil, err
 	}
 	cfg.Path = path
 
-	// Try to load config file
-	data, err := os.ReadFile(path)
-	if err == nil {
-		if err := toml.Unmarshal(data, cfg); err != nil {
-			return nil, fmt.Errorf("parsing config %s: %w", path, err)
+	if explicitConfigFile {
+		// Keep non-secret settings from a readable config even when its permissions
+		// have drifted, but never trust credentials from that file. Canonicalizing
+		// first also makes a symlink inherit the target's permission verdict.
+		if real, evalErr := filepath.EvalSymlinks(path); evalErr == nil {
+			credentialsTrusted := cliutil.VerifyCredsPerms(real) == nil
+			parsed := *cfg
+			if err := readConfigFile(path, &parsed, "config-kind path"); err != nil {
+				if !os.IsNotExist(err) {
+					return nil, err
+				}
+			} else {
+				if !credentialsTrusted {
+					parsed.clearCredentialFields()
+				}
+				*cfg = parsed
+			}
+		}
+	} else {
+		legacyPath, err := LegacyConfigPath()
+		if err != nil {
+			return nil, err
+		}
+		data, sourcePath, err := cliutil.ReadFileWithLegacyFallback(path, legacyPath)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				return nil, err
+			}
+		} else if real, evalErr := filepath.EvalSymlinks(sourcePath); evalErr == nil {
+			credentialsTrusted := cliutil.VerifyCredsPerms(real) == nil
+			owner := "config-kind path"
+			if sourcePath == legacyPath {
+				owner = "legacy config path"
+			}
+			parsed := *cfg
+			if err := parseConfigData(data, &parsed, sourcePath, owner); err != nil {
+				if sourcePath == legacyPath {
+					fmt.Fprintf(os.Stderr, "warning: legacy config parse skipped for %s: %v\n", sourcePath, err)
+				} else {
+					return nil, err
+				}
+			} else {
+				if !credentialsTrusted {
+					parsed.clearCredentialFields()
+				}
+				*cfg = parsed
+				if sourcePath == legacyPath {
+					cfg.legacySourcePath = legacyPath
+				}
+			}
+		}
+	}
+	cfg.Path = path
+	if cfg.AgentcookieManagedByExternalStore() {
+		cfg.markAgentcookieManaged()
+	} else {
+		creds, ok, err := cliutil.LoadCredentials()
+		if err != nil {
+			return nil, err
+		}
+		if ok && creds.HasValues() {
+			cfg.clearCredentialFields()
+			cfg.applyCredentials(creds)
+			if cfg.hasCredentialFields() {
+				cfg.AuthSource = "config"
+				cfg.CredentialSource = "credentials file"
+			}
 		}
 	}
 
 	cfg.snapshotFileConfig()
 
 	// Env var overrides
-
+	if v := os.Getenv("ROBLOX_COOKIES"); v != "" {
+		cfg.RobloxCookies = v
+		cfg.markEnvOverride("RobloxCookies")
+		cfg.AuthSource = "env:ROBLOX_COOKIES"
+		cfg.CredentialSource = "env:ROBLOX_COOKIES"
+	}
 	// Label config-file-derived credentials so doctor can distinguish
 	// "credentials persisted on disk" from "no credentials at all" — without
 	// this, users who saved via set-token without an env var see a blank
@@ -58,22 +145,145 @@ func Load(configPath string) (*Config, error) {
 	// config file path is exposed separately as report["config_path"], and
 	// embedding it in auth_source leaks the user's home directory through
 	// doctor's JSON envelope.
-	if cfg.AuthSource == "" && (cfg.AuthHeaderVal != "") {
+	if cfg.AuthSource == "" && cfg.hasCredentialFields() {
 		cfg.AuthSource = "config"
+	}
+	if cfg.CredentialSource == "" && cfg.AuthSource == "config" {
+		// Label config-stored credentials with the file they were parsed
+		// from: the resolved config-kind path (covers --home and per-kind
+		// env relocation as well as explicit --config files) or the legacy
+		// config path when the read fell back to the pre-paths layout.
+		cfg.CredentialSource = cfg.configOwner
+		if cfg.CredentialSource == "" {
+			cfg.CredentialSource = "legacy config path"
+		}
+	}
+
+	// Soft agentcookie integration: if the agentcookie daemon manages this
+	// CLI's secrets, it writes a marker file alongside the config file. When
+	// the marker is present AND credentials came from the config (not from a
+	// direct env var override that wins above), upgrade AuthSource to
+	// "agentcookie" so doctor / auth-status can surface the bus state. When
+	// the marker is absent, behavior is identical to pre-agentcookie: no
+	// import, no network, no error. agentcookie itself is never imported
+	// here — the contract is purely on-disk.
+	if cfg.AuthSource == "config" {
+		marker := filepath.Join(filepath.Dir(cfg.Path), ".agentcookie-managed")
+		if _, err := os.Stat(marker); err == nil {
+			cfg.AuthSource = "agentcookie"
+			cfg.markAgentcookieManaged()
+		}
 	}
 
 	// Base URL override (used by printing-press verify to point at mock/test servers)
 	if v := os.Getenv("ROBLOX_BASE_URL"); v != "" {
 		cfg.BaseURL = v
 	}
+
+	// Endpoint template vars: resolve each {placeholder} in BaseURL or the
+	// GraphQL path against the matching env var. Populated even when values
+	// are empty so the client's buildURL helper can issue an actionable
+	// "export FOO_BAR=..." error instead of silently sending a request to a
+	// URL with literal "{shop}" in it. Under PRINTING_PRESS_VERIFY=1 (set by
+	// the printing-press verifier in every mock subprocess), an unset
+	// template var falls through to "<name>_placeholder" so dry-run legs
+	// reach Cobra instead of hitting buildURL's actionable error first.
+	// Placeholders with a spec-declared default (server-URL variables) skip
+	// the verify branch; the default is a real value that lets verify probe
+	// a real-shaped URL.
+	if cfg.TemplateVars == nil {
+		cfg.TemplateVars = map[string]string{}
+	}
+	verifyMode := os.Getenv("PRINTING_PRESS_VERIFY") == "1"
+	if v := strings.TrimSpace(os.Getenv("ROBLOX_COLLECTIBLE_ITEM_ID")); v != "" {
+		cfg.TemplateVars["collectibleItemId"] = v
+	} else if verifyMode {
+		cfg.TemplateVars["collectibleItemId"] = "collectibleItemId_placeholder"
+	}
+	if v := strings.TrimSpace(os.Getenv("ROBLOX_TARGET_USER_ID")); v != "" {
+		cfg.TemplateVars["targetUserId"] = v
+	} else if verifyMode {
+		cfg.TemplateVars["targetUserId"] = "targetUserId_placeholder"
+	}
 	return cfg, nil
+}
+
+func resolveConfigPath(configPath string) (string, bool, error) {
+	if strings.TrimSpace(configPath) != "" {
+		return configPath, true, nil
+	}
+	if path := os.Getenv("ROBLOX_CONFIG"); path != "" {
+		return path, true, nil
+	}
+	dir, err := cliutil.ConfigDir()
+	if err != nil {
+		return "", false, err
+	}
+	return filepath.Join(dir, "config.toml"), false, nil
+}
+
+func LegacyConfigPath() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve legacy config path: %w", err)
+	}
+	return filepath.Join(home, ".config", "roblox-pp-cli", "config.toml"), nil
+}
+
+func readConfigFile(path string, cfg *Config, owner string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	return parseConfigData(data, cfg, path, owner)
+}
+
+func parseConfigData(data []byte, cfg *Config, path string, owner string) error {
+	if err := toml.Unmarshal(data, cfg); err != nil {
+		return fmt.Errorf("parsing %s %s: %w", owner, path, err)
+	}
+	cfg.configOwner = owner
+	return nil
+}
+func FileHasCredentialFields(path string) (bool, error) {
+	var cfg Config
+	if err := readConfigFile(path, &cfg, "credential probe"); err != nil {
+		return false, err
+	}
+	return cfg.hasCredentialFields(), nil
 }
 
 func (c *Config) AuthHeader() string {
 	if c.AuthHeaderVal != "" {
 		return c.AuthHeaderVal
 	}
+	// Env-var token wins over file-stored AccessToken (env > config convention).
+	if c.RobloxCookies != "" {
+		if c.AuthSource == "" {
+			c.AuthSource = "env:ROBLOX_COOKIES"
+		}
+		return ensureAuthScheme("Bearer", c.RobloxCookies)
+	}
+	if c.AccessToken != "" {
+		if c.AuthSource == "" {
+			c.AuthSource = "browser"
+		}
+		return ensureAuthScheme("Bearer", c.AccessToken)
+	}
 	return ""
+}
+
+// CookieCredential returns the raw stored cookie credential for cookie/composed
+// auth with no scheme prefix: the env-var-provided session string wins over the
+// file-stored browser cookie, mirroring AuthHeader's precedence. The value is
+// the cookie-jar string ("name=value; name=value") captured at login or exported
+// via the session env var, suitable for seeding an http.CookieJar so the
+// credential rides every request. Returns "" when no cookie credential is set.
+func (c *Config) CookieCredential() string {
+	if c.RobloxCookies != "" {
+		return c.RobloxCookies
+	}
+	return c.AccessToken
 }
 
 func applyAuthFormat(format string, replacements map[string]string) string {
@@ -87,6 +297,168 @@ func applyAuthFormat(format string, replacements map[string]string) string {
 		return ""
 	}
 	return format
+}
+
+// ensureAuthScheme returns "<scheme> <token>" but skips the prefix when the
+// token already carries it case-insensitively, so a user who exports the
+// env var with the scheme already attached doesn't end up double-prefixed.
+// Empty scheme returns the token as-is.
+func ensureAuthScheme(scheme, token string) string {
+	if token == "" {
+		return ""
+	}
+	if scheme == "" {
+		return token
+	}
+	schemeWithSpace := scheme + " "
+	if len(token) >= len(schemeWithSpace) && strings.EqualFold(token[:len(schemeWithSpace)], schemeWithSpace) {
+		return token
+	}
+	return schemeWithSpace + token
+}
+
+func (c *Config) AgentcookieManagedByExternalStore() bool {
+	if c.AgentcookieManaged || c.AuthSource == "agentcookie" || c.CredentialSource == "agentcookie" {
+		return true
+	}
+	if c.Path == "" {
+		return false
+	}
+	marker := filepath.Join(filepath.Dir(c.Path), ".agentcookie-managed")
+	if _, err := os.Stat(marker); err == nil {
+		return true
+	}
+	return false
+}
+
+func (c *Config) markAgentcookieManaged() {
+	c.AgentcookieManaged = true
+	c.CredentialSource = "agentcookie"
+}
+
+func (c *Config) hasCredentialFields() bool {
+	if c.AuthHeaderVal != "" ||
+		c.AccessToken != "" ||
+		c.RefreshToken != "" ||
+		c.ClientID != "" ||
+		c.ClientSecret != "" {
+		return true
+	}
+	if c.RobloxCookies != "" {
+		return true
+	}
+	return false
+}
+
+func (c *Config) clearCredentialFields() {
+	c.AuthHeaderVal = ""
+	c.AccessToken = ""
+	c.RefreshToken = ""
+	c.TokenExpiry = time.Time{}
+	c.ClientID = ""
+	c.ClientSecret = ""
+	c.RobloxCookies = ""
+}
+
+func (c *Config) credentials() *cliutil.Credentials {
+	return &cliutil.Credentials{
+		AuthHeaderVal: c.AuthHeaderVal,
+		AccessToken:   c.AccessToken,
+		RefreshToken:  c.RefreshToken,
+		TokenExpiry:   c.TokenExpiry,
+		ClientID:      c.ClientID,
+		ClientSecret:  c.ClientSecret,
+		RobloxCookies: c.RobloxCookies,
+	}
+}
+
+func (c *Config) applyCredentials(creds *cliutil.Credentials) {
+	if creds == nil {
+		return
+	}
+	c.AuthHeaderVal = creds.AuthHeaderVal
+	c.AccessToken = creds.AccessToken
+	c.RefreshToken = creds.RefreshToken
+	c.TokenExpiry = creds.TokenExpiry
+	c.ClientID = creds.ClientID
+	c.ClientSecret = creds.ClientSecret
+	c.RobloxCookies = creds.RobloxCookies
+}
+
+func (c *Config) saveCredentialsFirst() error {
+	if c.AgentcookieManagedByExternalStore() {
+		c.markAgentcookieManaged()
+		return nil
+	}
+	persisted := c.configForSave()
+	if err := cliutil.SaveCredentials(persisted.credentials()); err != nil {
+		return err
+	}
+	c.CredentialSource = "credentials file"
+	return nil
+}
+
+func (c *Config) SaveTokens(clientID, clientSecret, accessToken, refreshToken string, expiry time.Time) error {
+	c.ClientID = clientID
+	c.ClientSecret = clientSecret
+	c.AccessToken = accessToken
+	c.RefreshToken = refreshToken
+	c.TokenExpiry = expiry
+	delete(c.envOverrides, "ClientID")
+	delete(c.envOverrides, "ClientSecret")
+	delete(c.envOverrides, "AccessToken")
+	delete(c.envOverrides, "RefreshToken")
+	delete(c.envOverrides, "TokenExpiry")
+	c.updateFileConfigField("ClientID")
+	c.updateFileConfigField("ClientSecret")
+	c.updateFileConfigField("AccessToken")
+	c.updateFileConfigField("RefreshToken")
+	c.updateFileConfigField("TokenExpiry")
+	if err := c.saveCredentialsFirst(); err != nil {
+		return err
+	}
+	return c.save()
+}
+
+func (c *Config) ClearTokens() error {
+	// AuthHeader() falls back to the env-var-derived fields when AuthHeaderVal
+	// and AccessToken are empty, so dropping the working credential requires
+	// zeroing every emitted credential field, not just the OAuth trio.
+	// ClientID/ClientSecret persist to disk via SaveTokens for the oauth2
+	// and oauth2-cc flows, so logout must wipe them too; otherwise
+	// `auth login` can re-mint a new access token unattended.
+	c.AuthHeaderVal = ""
+	c.AccessToken = ""
+	c.RefreshToken = ""
+	c.TokenExpiry = time.Time{}
+	c.ClientID = ""
+	c.ClientSecret = ""
+	delete(c.envOverrides, "AuthHeaderVal")
+	delete(c.envOverrides, "AccessToken")
+	delete(c.envOverrides, "RefreshToken")
+	delete(c.envOverrides, "TokenExpiry")
+	delete(c.envOverrides, "ClientID")
+	delete(c.envOverrides, "ClientSecret")
+	c.updateFileConfigField("AuthHeaderVal")
+	c.updateFileConfigField("AccessToken")
+	c.updateFileConfigField("RefreshToken")
+	c.updateFileConfigField("TokenExpiry")
+	c.updateFileConfigField("ClientID")
+	c.updateFileConfigField("ClientSecret")
+	c.RobloxCookies = ""
+	delete(c.envOverrides, "RobloxCookies")
+	c.updateFileConfigField("RobloxCookies")
+	if c.AgentcookieManagedByExternalStore() {
+		c.markAgentcookieManaged()
+		// save() persists the full config (credential fields included) for
+		// agentcookie-managed stores, so the zeroed fields must be written
+		// back; returning early would leave the secrets on disk.
+		return c.save()
+	}
+	if err := cliutil.RemoveCredentials(); err != nil {
+		return err
+	}
+	return c.save()
 }
 
 func (c *Config) markEnvOverride(field string) {
@@ -118,12 +490,16 @@ func (c *Config) snapshotFileConfig() {
 	// share them with c and silently track later mutations, defeating the
 	// isolation this snapshot exists to provide. Clone them.
 	snapshot.Headers = cloneStringMap(c.Headers)
+	snapshot.TemplateVars = cloneStringMap(c.TemplateVars)
 	c.fileConfig = &snapshot
 }
 
 func (c *Config) configForSave() Config {
 	out := *c
 	if c.fileConfig != nil {
+		if c.envOverrides["RobloxCookies"] {
+			out.RobloxCookies = c.fileConfig.RobloxCookies
+		}
 	}
 	out.envOverrides = nil
 	out.fileConfig = nil
@@ -137,21 +513,37 @@ func (c *Config) updateFileConfigField(field string) {
 	switch field {
 	case "AuthHeaderVal":
 		c.fileConfig.AuthHeaderVal = c.AuthHeaderVal
+	case "AccessToken":
+		c.fileConfig.AccessToken = c.AccessToken
+	case "RefreshToken":
+		c.fileConfig.RefreshToken = c.RefreshToken
+	case "TokenExpiry":
+		c.fileConfig.TokenExpiry = c.TokenExpiry
+	case "ClientID":
+		c.fileConfig.ClientID = c.ClientID
+	case "ClientSecret":
+		c.fileConfig.ClientSecret = c.ClientSecret
+	case "RobloxCookies":
+		c.fileConfig.RobloxCookies = c.RobloxCookies
 	}
 }
 
 func (c *Config) save() error {
-	dir := filepath.Dir(c.Path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("creating config dir: %w", err)
-	}
 	persisted := c.configForSave()
-	data, err := toml.Marshal(persisted)
+	var persist any = persisted
+	if !c.AgentcookieManagedByExternalStore() {
+		persist = persisted.persisted()
+	}
+	data, err := toml.Marshal(persist)
 	if err != nil {
 		return fmt.Errorf("marshaling config: %w", err)
 	}
-	if err := os.WriteFile(c.Path, data, 0o600); err != nil {
+	if err := cliutil.AtomicWritePrivateFile(c.Path, data, 0o600, 0o700); err != nil {
 		return err
+	}
+	c.scrubLegacyCredentials()
+	if !c.AgentcookieManagedByExternalStore() {
+		persisted.clearCredentialFields()
 	}
 	c.fileConfig = &persisted
 	c.fileConfig.envOverrides = nil
@@ -160,7 +552,52 @@ func (c *Config) save() error {
 	// so isolate the stored fileConfig the same way snapshotFileConfig does;
 	// otherwise later mutations to c's maps leak into the on-disk snapshot.
 	c.fileConfig.Headers = cloneStringMap(c.fileConfig.Headers)
+	c.fileConfig.TemplateVars = cloneStringMap(c.fileConfig.TemplateVars)
 	return nil
+}
+func (c *Config) scrubLegacyCredentials() {
+	if c.legacySourcePath == "" || c.legacySourcePath == c.Path {
+		return
+	}
+	if c.AgentcookieManagedByExternalStore() {
+		return
+	}
+	data, err := os.ReadFile(c.legacySourcePath)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			fmt.Fprintf(os.Stderr, "warning: cannot read legacy config to scrub credentials: %v\n", err)
+		}
+		return
+	}
+	var legacy Config
+	if err := toml.Unmarshal(data, &legacy); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: cannot parse legacy config to scrub credentials: %v\n", err)
+		return
+	}
+	legacy.clearCredentialFields()
+	scrubbed := legacy.persisted()
+	scrubbedData, err := toml.Marshal(scrubbed)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "warning: cannot marshal scrubbed legacy config: %v\n", err)
+		return
+	}
+	if err := cliutil.AtomicWritePrivateFile(c.legacySourcePath, scrubbedData, 0o600, 0o700); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: cannot write scrubbed legacy config: %v\n", err)
+	}
+}
+
+type persistedConfig struct {
+	BaseURL      string            `toml:"base_url"`
+	Headers      map[string]string `toml:"headers,omitempty"`
+	TemplateVars map[string]string `toml:"template_vars,omitempty"`
+}
+
+func (c *Config) persisted() persistedConfig {
+	return persistedConfig{
+		BaseURL:      c.BaseURL,
+		Headers:      c.Headers,
+		TemplateVars: c.TemplateVars,
+	}
 }
 
 // Ensure strings import is used

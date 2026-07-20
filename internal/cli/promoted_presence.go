@@ -32,13 +32,18 @@ func newPresencePromotedCmd(flags *rootFlags) *cobra.Command {
 			// rather than through resolveRead (GET-only internally); a
 			// body-aware cached read helper is filed as #425 for when a
 			// second store-backed POST-search consumer ships.
-			body := map[string]any{}
+			bodyMap := map[string]any{}
+			var body any = bodyMap
 			if bodyUserIds != "" {
 				var parsedUserIds any
 				if err := json.Unmarshal([]byte(bodyUserIds), &parsedUserIds); err != nil {
 					return fmt.Errorf("parsing --user-ids JSON: %w", err)
 				}
-				body["userIds"] = parsedUserIds
+				asArray, ok := parsedUserIds.([]any)
+				if !ok {
+					return fmt.Errorf("--user-ids must be a JSON array, got JSON %T", parsedUserIds)
+				}
+				bodyMap["userIds"] = asArray
 			}
 			data, statusCode, err := c.PostWithParams(cmd.Context(), path, params, body)
 
@@ -96,7 +101,7 @@ func newPresencePromotedCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 	cmd.Flags().StringVar(&bodyUserIds, "user-ids", "", "User ids")

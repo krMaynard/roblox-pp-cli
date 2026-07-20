@@ -11,10 +11,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// whichEntry is one row of the curated capability index. The index is
-// seeded at generation time from the same NovelFeature list that drives
-// the SKILL.md feature section, so the command a `which` query returns
-// is guaranteed to exist and to match what the skill advertises.
+// whichEntry is one row of the curated capability index. The index is seeded
+// at generation time from the verified NovelFeature list that drives the
+// SKILL.md feature section, so the command a `which` query returns is
+// guaranteed to exist and to match what the skill advertises.
 type whichEntry struct {
 	Command      string `json:"command"`
 	Description  string `json:"description"`
@@ -27,233 +27,11 @@ type whichEntry struct {
 // `--help`; `which` exists to resolve a natural-language capability
 // query to one of the commands the skill says matter most.
 var whichIndex = []whichEntry{
-	{Command: "asset-thumbnail-animated list", Description: "Thumbnails asset animated.", Group: "asset-thumbnail-animated"},
-	{Command: "asset-to-category list", Description: "Lists a mapping for assets to category IDs to convert from inventory ID to catalog ID. Creates a mapping to link 'Get More' button in inventory page to the relevant catalog page.", Group: "asset-to-category"},
-	{Command: "asset-to-subcategory list", Description: "Lists a mapping for assets to subcategory IDs to convert from inventory ID to catalog ID. Creates a mapping to link 'Get More' button in inventory page to the relevant catalog page.", Group: "asset-to-subcategory"},
-	{Command: "assets list", Description: "Thumbnails assets.", Group: "assets"},
-	{Command: "assets-thumbnail-3d list", Description: "Thumbnails assets.", Group: "assets-thumbnail-3d"},
-	{Command: "avatar create", Description: "Requests the authenticated user's thumbnail be redrawn.", Group: "avatar"},
-	{Command: "avatar create-setbodycolors", Description: "Sets the authenticated user's body colors.", Group: "avatar"},
-	{Command: "avatar create-setplayeravatartype", Description: "This is the avatar type chosen on the Avatar page. Some games can override this and force your character to be R6 or R15.", Group: "avatar"},
-	{Command: "avatar create-setscales", Description: "Sets the authenticated user's scales.", Group: "avatar"},
-	{Command: "avatar list", Description: "Returns details about the authenticated user's avatar.", Group: "avatar"},
-	{Command: "avatar list-metadata", Description: "Returns metadata used by the avatar page of the website.", Group: "avatar"},
-	{Command: "avatar-2 create", Description: "Sets the authenticated user's body colors.", Group: "avatar-2"},
-	{Command: "avatar-2 create-setwearingassets", Description: "Only allows items that you own, are not expired, and are wearable asset types.\r\nAny assets being worn before this method is called are automatically removed.", Group: "avatar-2"},
-	{Command: "avatar-2 get", Description: "Includes assets, bodycolors, and playerAvatarType.", Group: "avatar-2"},
-	{Command: "avatar-2 get-users", Description: "Gets a list of outfits for the specified user.", Group: "avatar-2"},
-	{Command: "avatar-2 list", Description: "Returns details about the authenticated user's avatar.", Group: "avatar-2"},
-	{Command: "avatar-outfits create", Description: "Fails if any of the assetIds are not owned by the user, or not wearable types.\r\nThe name property of the request is optional as one will be auto-generated when the request has a null name.", Group: "avatar-outfits"},
-	{Command: "avatar-outfits update", Description: "Fails if the user does not own any of the assetIds or if they are not wearable asset types.\r\nAccepts partial updates.", Group: "avatar-outfits"},
-	{Command: "avatar-rules list", Description: "BodyColorsPalette is a list of valid brickColors you can choose for your avatar.\r\nWearableAssetTypes contains a list of asset types with names, ids, and the maximum number that you can wear at a time.\r\nDoes not include packages because they cannot be worn on your avatar directly.\r\nPlayerAvatarTypes are the types of avatars you can choose between.", Group: "avatar-rules"},
-	{Command: "avatar-users avatar get", Description: "Includes assets, bodycolors, and playerAvatarType.", Group: "avatar-users"},
-	{Command: "avatar-users currently-wearing get", Description: "Gets a list of asset ids that the user is currently wearing.", Group: "avatar-users"},
-	{Command: "avatar-users outfits get", Description: "Deprecated, user v2.\r\nGets a list of outfits for the specified user.", Group: "avatar-users"},
-	{Command: "badges list", Description: "Thumbnails badge icons.", Group: "badges"},
-	{Command: "badges-2 get", Description: "Gets badge information by the badge Id.", Group: "badges-2"},
-	{Command: "badges-2 list", Description: "Gets metadata about the badges system.", Group: "badges-2"},
-	{Command: "badges-2 update", Description: "Updates badge configuration.", Group: "badges-2"},
-	{Command: "badges-2 icon create", Description: "Overwrites a badge icon with a new one.", Group: "badges-2"},
-	{Command: "badges-user delete", Description: "Removes a badge from the authenticated user.", Group: "badges-user"},
-	{Command: "badges-users badges get", Description: "Gets a list of badges a user has been awarded.", Group: "badges-users"},
-	{Command: "badges-users badges get-users", Description: "Gets timestamps for when badges were awarded to a user.", Group: "badges-users"},
-	{Command: "badges-users badges get-users-2", Description: "Gets timestamp for when a single badge was awarded to a user.", Group: "badges-users"},
-	{Command: "batch create", Description: "Returns a list of thumbnails with varying types and sizes", Group: "batch"},
-	{Command: "birthdate create", Description: "Update the user's birthdate", Group: "birthdate"},
-	{Command: "birthdate list", Description: "Get the user's birthdate", Group: "birthdate"},
-	{Command: "bundles list", Description: "Get bundle thumbnails for the given CSV of bundle ids", Group: "bundles"},
-	{Command: "catalog create", Description: "There is an item count limit per request. Exceeding this returns 400 Bad Request.", Group: "catalog"},
-	{Command: "catalog-assets bundles get", Description: "Lists the bundles a particular asset belongs to. Use the Id of the last bundle in the response to get the next page.", Group: "catalog-assets"},
-	{Command: "catalog-bundles list", Description: "Returns details about the given bundleIds.", Group: "catalog-bundles"},
-	{Command: "catalog-bundles details get", Description: "Returns details about the given bundleId.", Group: "catalog-bundles"},
-	{Command: "catalog-bundles recommendations get", Description: "Gets recommendations for a given bundle, bundleId of 0 returns randomized bundles\r\n- Accepts both public and authenticated users.", Group: "catalog-bundles"},
-	{Command: "catalog-search list", Description: "This endpoint is for search by item type ids.", Group: "catalog-search"},
-	{Command: "catalog-users bundles get", Description: "Lists the bundles owned by a given user.", Group: "catalog-users"},
-	{Command: "catalog-users bundles get-users", Description: "Get users", Group: "catalog-users"},
-	{Command: "categories list", Description: "Lists Category Names and their Ids.", Group: "categories"},
-	{Command: "collectible-items owners get", Description: "Gets a list of owners of a collectible item.", Group: "collectible-items"},
-	{Command: "collections create", Description: "Adds an item to the appropriate collection", Group: "collections"},
-	{Command: "collections delete", Description: "Removes an item to the appropriate collection", Group: "collections"},
-	{Command: "description create", Description: "Update the user's description", Group: "description"},
-	{Command: "description list", Description: "Get the user's description", Group: "description"},
-	{Command: "developer-products list", Description: "Thumbnails developer product icons.", Group: "developer-products"},
-	{Command: "display-names list", Description: "Validate a display name for a new user.", Group: "display-names"},
-	{Command: "economy-user list", Description: "Currency can only be retrieved for the authenticated user.", Group: "economy-user"},
-	{Command: "favorites create", Description: "Create a favorite for an asset by the authenticated user.", Group: "favorites"},
-	{Command: "favorites create-users", Description: "Create a favorite for the bundle by the authenticated user.", Group: "favorites"},
-	{Command: "favorites delete", Description: "Delete a favorite for an asset by the authenticated user.", Group: "favorites"},
-	{Command: "favorites delete-users", Description: "Delete favorite for the bundle by the authenticated user.", Group: "favorites"},
-	{Command: "favorites get", Description: "Gets the favorite count for the given asset Id.", Group: "favorites"},
-	{Command: "favorites get-bundles", Description: "Gets the favorite count for the given bundle Id.", Group: "favorites"},
-	{Command: "favorites get-users", Description: "Gets the favorite model for the asset and user.", Group: "favorites"},
-	{Command: "favorites get-users-2", Description: "Gets the favorite model for the bundle and user.", Group: "favorites"},
-	{Command: "favorites get-users-3", Description: "Lists the marketplace assets favorited by a given user with the given assetTypeId.", Group: "favorites"},
-	{Command: "favorites get-users-4", Description: "Lists the bundles favorited by a given user with the given bundle subtypeId.Switched to EAAS style pagination cursors since July 2024.", Group: "favorites"},
-	{Command: "featured-content create", Description: "Sets the featured event for a group", Group: "featured-content"},
-	{Command: "featured-content delete", Description: "Deletes the featured event for a group", Group: "featured-content"},
-	{Command: "featured-content list", Description: "Gets the featured event for a group", Group: "featured-content"},
-	{Command: "friends-users follow create", Description: "Creates the following between a user and user with targetUserId", Group: "friends-users"},
-	{Command: "friends-users followers get", Description: "Get all users that follow user with targetUserId in page response format", Group: "friends-users"},
-	{Command: "friends-users followers get-users", Description: "Get the number of following a user has", Group: "friends-users"},
-	{Command: "friends-users followings get", Description: "Get all users that user with targetUserId is following in page response format", Group: "friends-users"},
-	{Command: "friends-users followings get-users", Description: "Get the number of following a user has", Group: "friends-users"},
-	{Command: "friends-users friends get", Description: "Get list of all friends for the specified user.", Group: "friends-users"},
-	{Command: "friends-users friends get-users", Description: "Get the number of friends a user has", Group: "friends-users"},
-	{Command: "friends-users friends get-users-2", Description: "Get a paginated list of all friends for the specified user.", Group: "friends-users"},
-	{Command: "friends-users friends get-users-3", Description: "Get list of inactive friends for the specified user.", Group: "friends-users"},
-	{Command: "friends-users friends get-users-4", Description: "Get list of all online friends for the specified user.", Group: "friends-users"},
-	{Command: "friends-users friends get-users-5", Description: "Search for friends by name using a text query.", Group: "friends-users"},
-	{Command: "friends-users friends get-users-6", Description: "Gets a list of friend statuses of specified users against the specified user.", Group: "friends-users"},
-	{Command: "friends-users trusted-friends get", Description: "Get the number of trusted friends a user has", Group: "friends-users"},
-	{Command: "friends-users unfollow create", Description: "Deletes the following between a user and user with targetUserId", Group: "friends-users"},
-	{Command: "game-passes list", Description: "Thumbnails game pass icons.", Group: "game-passes"},
-	{Command: "game-start-info list", Description: "The server will call this on game server start to request general information about the universe\r\nThis is version 1.1, which returns an entry from the UniverseAvatarType enum.\r\nDuring mixed mode this may return unreliable results.", Group: "game-start-info"},
-	{Command: "games get", Description: "Get games recommendations based on a given universe", Group: "games"},
-	{Command: "games list", Description: "Gets a list of games' detail", Group: "games"},
-	{Command: "games list-gamesproductinfo", Description: "Gets a list of games' product info, used to purchase a game", Group: "games"},
-	{Command: "games list-multigetplacedetails", Description: "Get place details", Group: "games"},
-	{Command: "games list-multigetplayabilitystatus", Description: "Gets a list of universe playability statuses for the authenticated user", Group: "games"},
-	{Command: "games favorites create", Description: "Favors (or unfavors) a game for the authenticated user", Group: "games"},
-	{Command: "games favorites get", Description: "Returns if a game was marked as favorite for the authenticated user", Group: "games"},
-	{Command: "games favorites get-games", Description: "Get the favorites count of a specific game.", Group: "games"},
-	{Command: "games media get", Description: "Get the game media data", Group: "games"},
-	{Command: "games servers get", Description: "Get the game server list", Group: "games"},
-	{Command: "games-2 media get", Description: "Get the game media data", Group: "games-2"},
-	{Command: "games-users favorite get", Description: "Gets users favorite games.", Group: "games-users"},
-	{Command: "games-users games get", Description: "Gets games created by the specified user.", Group: "games-users"},
-	{Command: "gender create", Description: "Update the user's gender", Group: "gender"},
-	{Command: "gender list", Description: "Get the user's gender", Group: "gender"},
-	{Command: "groups list", Description: "Fetches thumbnail URLs for a list of groups. Ids that do not correspond to groups will be filtered out.", Group: "groups"},
-	{Command: "groups-2 create", Description: "This endpoint will charge Robux for the group purchase.\r\nAccepts \"icon\" and \"coverPhoto\" in Files object. Defaults to first file if \"icon\" is not present.\r\nHttp status code 413 is thrown when the group icon file size is too large.", Group: "groups-2"},
-	{Command: "groups-2 create-policies", Description: "Gets group policy info used for compliance.", Group: "groups-2"},
-	{Command: "groups-2 get", Description: "Gets group information", Group: "groups-2"},
-	{Command: "groups-2 list", Description: "Gets Groups contextual information:\r\nMax number of groups a user can be part of.\r\nCurrent number of groups a user is a member of.\r\nWhether to show/hide certain features based on device type.", Group: "groups-2"},
-	{Command: "groups-2 list-configuration", Description: "Gets Group configuration contextual information", Group: "groups-2"},
-	{Command: "groups-2 list-search", Description: "Search for groups by keyword.", Group: "groups-2"},
-	{Command: "groups-2 list-search-2", Description: "Should only be used for direct lookups where a user is inputting a group name, shouldn't be used for search pages.", Group: "groups-2"},
-	{Command: "groups-2 list-search-3", Description: "Although there is no reason for this to require an authenticated user right now, in the future,\r\nwe will use coco to return different suggested groups based upon that user's request context", Group: "groups-2"},
-	{Command: "groups-2 update", Description: "Updates the group icon.", Group: "groups-2"},
-	{Command: "groups-2 audit-log get", Description: "Gets the Group's audit log", Group: "groups-2"},
-	{Command: "groups-2 bans create", Description: "Bans a user from a group", Group: "groups-2"},
-	{Command: "groups-2 bans delete", Description: "Unbans a user from a group", Group: "groups-2"},
-	{Command: "groups-2 bans get", Description: "Gets the bans for the group", Group: "groups-2"},
-	{Command: "groups-2 bans get-groups", Description: "Fetch the group ban of a user from a group", Group: "groups-2"},
-	{Command: "groups-2 blocked-keywords create", Description: "Adds new blocked keyword(s) to the specified Group.", Group: "groups-2"},
-	{Command: "groups-2 blocked-keywords delete", Description: "Deletes a specific blocked keyword from the specified Group.", Group: "groups-2"},
-	{Command: "groups-2 blocked-keywords get", Description: "Retrieves a paginated list of blocked keywords for a specific Group.", Group: "groups-2"},
-	{Command: "groups-2 blocked-keywords update", Description: "Updates an existing blocked keyword for the specified Group.", Group: "groups-2"},
-	{Command: "groups-2 change-owner create", Description: "Changes the group owner to another user.", Group: "groups-2"},
-	{Command: "groups-2 claim-ownership create", Description: "Claims ownership of the group as the authenticated user", Group: "groups-2"},
-	{Command: "groups-2 community-feature-freezes get", Description: "Gets the freeze status of the community features for a group.", Group: "groups-2"},
-	{Command: "groups-2 configuration get", Description: "Gets group configuration information", Group: "groups-2"},
-	{Command: "groups-2 description update", Description: "Updates the groups description", Group: "groups-2"},
-	{Command: "groups-2 emotes get", Description: "Gets a groups emote sets.", Group: "groups-2"},
-	{Command: "groups-2 features get", Description: "Gets the freeze status of all features and the lock status for a group.", Group: "groups-2"},
-	{Command: "groups-2 features get-groups", Description: "Checks whether a group has ANY feature disabled (includes feature freezes and group lock).\r\nUsed to display a banner on Creator Hub/Studio to inform group members that some features may not be available.", Group: "groups-2"},
-	{Command: "groups-2 features update", Description: "Sets the desired status of group features.\r\nCurrently only removes active freezes for features set to Roblox.Groups.Api.FeatureStatus.On.", Group: "groups-2"},
-	{Command: "groups-2 join-requests create", Description: "Batch accepts group join requests", Group: "groups-2"},
-	{Command: "groups-2 join-requests create-groups", Description: "Accepts a group join request.", Group: "groups-2"},
-	{Command: "groups-2 join-requests delete", Description: "Batch declines group join requests", Group: "groups-2"},
-	{Command: "groups-2 join-requests delete-groups", Description: "Declines/cancels a group join request.", Group: "groups-2"},
-	{Command: "groups-2 join-requests get", Description: "Gets a page of Group Join Requests for a group.", Group: "groups-2"},
-	{Command: "groups-2 join-requests get-groups", Description: "Gets a group join request by userId.", Group: "groups-2"},
-	{Command: "groups-2 membership get", Description: "Gets group membership information in the context of the authenticated user", Group: "groups-2"},
-	{Command: "groups-2 name update", Description: "This endpoint will charge Robux for the group rename.", Group: "groups-2"},
-	{Command: "groups-2 name-history get", Description: "Gets the Group's name change history.", Group: "groups-2"},
-	{Command: "groups-2 notification-preference update", Description: "Updates the group's settings", Group: "groups-2"},
-	{Command: "groups-2 payout-restriction get", Description: "Gets a value indicating whether the group can use payout feature", Group: "groups-2"},
-	{Command: "groups-2 payouts create", Description: "Pays out a user in Robux.", Group: "groups-2"},
-	{Command: "groups-2 payouts create-groups", Description: "This endpoint will remove any recipients not sent in the request.\r\nIf a recipient in the request is not a valid member in the group they will not be added to the recurring payouts.", Group: "groups-2"},
-	{Command: "groups-2 payouts get", Description: "Gets a list of the group payout percentages", Group: "groups-2"},
-	{Command: "groups-2 relationships create", Description: "Batch accepts group affiliate requests", Group: "groups-2"},
-	{Command: "groups-2 relationships create-groups", Description: "Create a group relationship.", Group: "groups-2"},
-	{Command: "groups-2 relationships create-groups-2", Description: "Accepts a group relationship request.", Group: "groups-2"},
-	{Command: "groups-2 relationships delete", Description: "Batch declines group affiliate requests", Group: "groups-2"},
-	{Command: "groups-2 relationships delete-groups", Description: "Deletes a group relationship.", Group: "groups-2"},
-	{Command: "groups-2 relationships delete-groups-2", Description: "Declines a group relationship request.", Group: "groups-2"},
-	{Command: "groups-2 relationships get", Description: "Gets a group's relationships", Group: "groups-2"},
-	{Command: "groups-2 relationships get-groups", Description: "Gets a group's relationship requests", Group: "groups-2"},
-	{Command: "groups-2 roles get", Description: "Gets a list of the rolesets in a group.", Group: "groups-2"},
-	{Command: "groups-2 roles get-groups", Description: "Gets all permissions for each role", Group: "groups-2"},
-	{Command: "groups-2 roles get-groups-2", Description: "Gets the permissions for a group's guest roleset. These can be viewed by all (members and guests) users.", Group: "groups-2"},
-	{Command: "groups-2 roles get-groups-3", Description: "Gets the permissions for a group's roleset. The authorized user must either be the group owner or the roleset being requested, except for guest roles, which can be viewed by all (members and guests).", Group: "groups-2"},
-	{Command: "groups-2 roles get-groups-4", Description: "Gets a list of users in a group for a specific roleset.", Group: "groups-2"},
-	{Command: "groups-2 roles update", Description: "Updates the permissions for a group's roleset. The authorized user must be the group owner.", Group: "groups-2"},
-	{Command: "groups-2 rolesets create", Description: "Creates new group roleset.", Group: "groups-2"},
-	{Command: "groups-2 rolesets delete", Description: "Deletes existing group roleset.", Group: "groups-2"},
-	{Command: "groups-2 rolesets update", Description: "Updates existing group roleset.", Group: "groups-2"},
-	{Command: "groups-2 settings get", Description: "Gets the Group's settings", Group: "groups-2"},
-	{Command: "groups-2 settings update", Description: "Updates the group's settings", Group: "groups-2"},
-	{Command: "groups-2 social-links create", Description: "Posts a social links", Group: "groups-2"},
-	{Command: "groups-2 social-links delete", Description: "Deletes a social link", Group: "groups-2"},
-	{Command: "groups-2 social-links get", Description: "Get social link data associated with a group", Group: "groups-2"},
-	{Command: "groups-2 social-links update", Description: "Updates a social link", Group: "groups-2"},
-	{Command: "groups-2 status update", Description: "Sets group status", Group: "groups-2"},
-	{Command: "groups-2 users create", Description: "Joins a group", Group: "groups-2"},
-	{Command: "groups-2 users delete", Description: "Removes a user from a group", Group: "groups-2"},
-	{Command: "groups-2 users get", Description: "Gets a list of users in a group.", Group: "groups-2"},
-	{Command: "groups-2 users get-groups", Description: "Gets the permissions a user has in a group. Only available to group owner and RCC", Group: "groups-2"},
-	{Command: "groups-2 users update", Description: "Updates a users role in a group.", Group: "groups-2"},
-	{Command: "groups-user create", Description: "Sets the authenticated user's primary group", Group: "groups-user"},
-	{Command: "groups-user delete", Description: "Removes the authenticated user's primary group", Group: "groups-user"},
-	{Command: "groups-user list", Description: "Gets groups that the authenticated user has requested to join", Group: "groups-user"},
-	{Command: "groups-users friends get", Description: "Gets a list of all groups the specified users' friends are in.", Group: "groups-users"},
-	{Command: "groups-users groups get", Description: "Gets a list of all group roles for groups the specified user is in.", Group: "groups-users"},
-	{Command: "groups-users groups get-users", Description: "Gets a user's primary group.", Group: "groups-users"},
-	{Command: "inventory delete", Description: "Give up an asset owned by the authenticated user.\r\nAssets that are created by Roblox user or are limited edition are not eligible for deletion\r\nand will return NotEligibleForDelete.", Group: "inventory"},
-	{Command: "inventory-assets owners get", Description: "Gets a list of owners of an asset.", Group: "inventory-assets"},
-	{Command: "inventory-users assets get", Description: "Gets all collectible assets owned by the specified user.", Group: "inventory-users"},
-	{Command: "inventory-users can-view-inventory get", Description: "Gets whether the specified user's inventory can be viewed.", Group: "inventory-users"},
-	{Command: "inventory-users categories get", Description: "Return inventory categories for a user", Group: "inventory-users"},
-	{Command: "inventory-users categories get-users", Description: "Return favorites categories for a user", Group: "inventory-users"},
-	{Command: "inventory-users items get", Description: "Gets owned items of the specified item type. Game Servers can make requests for any user, but can only make requests for game passes that belong to the place sending the request.\r\nPlace creators can make requests as if they were the Game Server.", Group: "inventory-users"},
-	{Command: "inventory-users items get-users", Description: "Gets whether a user owns an item of type itemType with id itemTargetId.", Group: "inventory-users"},
-	{Command: "inventory-users places get", Description: "Gets Created, MyGames, or OtherGames places inventory for a user", Group: "inventory-users"},
-	{Command: "inventory-users-2 inventory get", Description: "Get user's inventory by multiple Roblox.Platform.Assets.AssetType.", Group: "inventory-users-2"},
-	{Command: "inventory-users-2 inventory get-users", Description: "Gets user's inventory based on specific asset type", Group: "inventory-users-2"},
-	{Command: "metadata list", Description: "List", Group: "metadata"},
-	{Command: "my create", Description: "Create", Group: "my"},
-	{Command: "my get", Description: "Get", Group: "my"},
-	{Command: "my list", Description: "Get the number of friends a user has", Group: "my"},
-	{Command: "my list-friends", Description: "Get all users that friend requests with targetUserId using exclusive start paging", Group: "my"},
-	{Command: "my list-newfriendrequests", Description: "List newfriendrequests", Group: "my"},
-	{Command: "my list-trustedfriends", Description: "Get the number of trusted friends a user has", Group: "my"},
-	{Command: "my list-trustedfriends-2", Description: "Get all incoming trusted friend requests using exclusive start paging.", Group: "my"},
-	{Command: "outfits delete create", Description: "You are only allowed to delete outfits you created.", Group: "outfits"},
-	{Command: "outfits details get", Description: "Gets details about the contents of an outfit.", Group: "outfits"},
-	{Command: "packages assets get", Description: "Given a package ID, returns the list of asset IDs for that package", Group: "packages"},
-	{Command: "places list", Description: "Fetches game icon URLs for a list of places. Ids that do not correspond to a valid place will be filtered out.", Group: "places"},
-	{Command: "presence get-user", Description: "Get user", Group: "presence"},
-	{Command: "roles list", Description: "Gets the Roles by their ids.", Group: "roles"},
-	{Command: "subcategories list", Description: "Lists Subcategory Names and their Ids.", Group: "subcategories"},
-	{Command: "thumbnails-games list", Description: "Fetches game icon URLs for a list of universes' root places. Ids that do not correspond to a valid universe will be filtered out.\r\nThe ordering of the results is not guaranteed to be the same as the inputs. In order to correlated inputs with outputs please\r\nuse the 'targetId' of the objects in the result array.", Group: "thumbnails-games"},
-	{Command: "thumbnails-games list-multiget", Description: "Fetch game thumbnail URLs for a list of universe IDs.", Group: "thumbnails-games"},
-	{Command: "thumbnails-games thumbnails get", Description: "Fetches game thumbnail URLs for a list of universes' thumbnail ids. Ids that do not correspond to a valid thumbnail will be filtered out.", Group: "thumbnails-games"},
-	{Command: "thumbnails-users list", Description: "Get Avatar Full body shots for the given CSV of userIds", Group: "thumbnails-users"},
-	{Command: "thumbnails-users list-avatar3d", Description: "Get Avatar 3d object for a user", Group: "thumbnails-users"},
-	{Command: "thumbnails-users list-avatarbust", Description: "Get Avatar Busts for the given CSV of userIds", Group: "thumbnails-users"},
-	{Command: "thumbnails-users list-avatarheadshot", Description: "Get Avatar Headshots for the given CSV of userIds", Group: "thumbnails-users"},
-	{Command: "thumbnails-users list-outfit3d", Description: "Get 3d object for an outfit", Group: "thumbnails-users"},
-	{Command: "thumbnails-users list-outfits", Description: "Get outfits for the given CSV of userOutfitIds", Group: "thumbnails-users"},
-	{Command: "topic create", Description: "Get topic given TopicRequestModel.", Group: "topic"},
-	{Command: "universes badges create", Description: "Creates a new badge.", Group: "universes"},
-	{Command: "universes badges get", Description: "Gets badges by their awarding game.", Group: "universes"},
-	{Command: "universes free-badges-quota get", Description: "Gets the number of free badges left for the current UTC day by their awarding game.", Group: "universes"},
-	{Command: "user create", Description: "Returns whether or not the current user is following each userId in a list of userIds", Group: "user"},
-	{Command: "user list", Description: "Return the number of pending friend requests.", Group: "user"},
-	{Command: "user list-trustedfriendrequests", Description: "Return the number of pending trusted friend requests.", Group: "user"},
-	{Command: "user multiget-are-friends create", Description: "Check if the requesting user is friends with the specified users.", Group: "user"},
-	{Command: "usernames create", Description: "This endpoint will also check previous usernames.\r\nDoes not require X-CSRF-Token protection because this is essentially a get request but as a POST to avoid URI limits.", Group: "usernames"},
-	{Command: "users create", Description: "Does not require X-CSRF-Token protection because this is essentially a get request but as a POST to avoid URI limits.", Group: "users"},
-	{Command: "users get", Description: "Gets detailed user information by id.", Group: "users"},
-	{Command: "users list", Description: "Gets the minimal authenticated user.", Group: "users"},
-	{Command: "users list-authenticated", Description: "Gets the age bracket of the authenticated user.", Group: "users"},
-	{Command: "users list-authenticated-2", Description: "Gets the country code of the authenticated user.", Group: "users"},
-	{Command: "users list-authenticated-3", Description: "Gets the (public) roles of the authenticated user, such as `\"Soothsayer\"` and `\"BetaTester\"`.", Group: "users"},
-	{Command: "users list-search", Description: "Searches for users by keyword.", Group: "users"},
-	{Command: "users display-names get", Description: "Validate a display name for an existing user.", Group: "users"},
-	{Command: "users display-names update", Description: "Set the display name for the authorized user.", Group: "users"},
-	{Command: "users username-history get", Description: "Retrieves the username history for a particular user.", Group: "users"},
+	{Command: "investigate user", Description: "Assemble a public Roblox user's identity, avatar, groups, badges, inventory visibility, and thumbnails in one result.", Group: "Cross-resource investigations", WhyItMatters: "Use this when an agent needs broad public context for one Roblox identity rather than a single record."},
+	{Command: "investigate group", Description: "Resolve a Roblox group, its owner, roles, and other public context in one command.", Group: "Cross-resource investigations", WhyItMatters: "Use this for repeatable public ownership and affiliation checks on a Roblox group."},
+	{Command: "catalog creator-footprint", Description: "Summarize a Roblox creator's public games, bundles, and catalog-facing identity in one result.", Group: "Cross-resource investigations", WhyItMatters: "Use this for creator or competitor research that spans more than one catalog endpoint."},
+	{Command: "ecosystem game", Description: "Build a game-centered view of public universe details, creator context, media, and related badges.", Group: "Cross-resource investigations", WhyItMatters: "Use this for game or competitor research that spans more than a single universe response."},
+	{Command: "network overlap", Description: "Find shared public groups and relationship records between two locally synced Roblox users.", Group: "Local relationship analysis", WhyItMatters: "Use this when comparing two Roblox identities and their observable public affiliations."},
 }
 
 // whichMatch pairs an index entry with its ranking score for a query.
@@ -272,6 +50,7 @@ type whichMatch struct {
 //	+3  exact token match on the command's leaf or full path
 //	+2  substring match on the command (any part)
 //	+2  substring match on the description
+//	+2  per-token match on the description
 //	+1  group tag contains the query as a word
 //
 // Ties break on declaration order in the index. An empty query returns
@@ -289,7 +68,9 @@ func rankWhich(index []whichEntry, query string, limit int) []whichMatch {
 		}
 		return out
 	}
-	qTokens := strings.Fields(q)
+	// Sub-tokenize the query the same way command paths are split, so a
+	// pasted hyphenated capability (repos-list-for-authenticated) matches.
+	qTokens := whichSubTokens(q)
 
 	scored := make([]whichMatch, 0, len(index))
 	for i, e := range index {
@@ -299,7 +80,14 @@ func rankWhich(index []whichEntry, query string, limit int) []whichMatch {
 	}
 
 	sort.SliceStable(scored, func(i, j int) bool {
-		return scored[i].Score > scored[j].Score
+		if scored[i].Score != scored[j].Score {
+			return scored[i].Score > scored[j].Score
+		}
+		// Specificity tie-break: at equal score prefer the command with the
+		// fewest capability sub-tokens - the canonical operation over variants
+		// carrying extra words the request never used.
+		return len(whichSubTokens(strings.ToLower(scored[i].Entry.Command))) <
+			len(whichSubTokens(strings.ToLower(scored[j].Entry.Command)))
 	})
 	// Drop zero-score matches when the query was non-empty; agents
 	// branching on exit code rely on "no match" meaning no confidence.
@@ -318,14 +106,19 @@ func rankWhich(index []whichEntry, query string, limit int) []whichMatch {
 func whichScoreEntry(e whichEntry, query string, qTokens []string) int {
 	score := 0
 	cmd := strings.ToLower(e.Command)
-	cmdTokens := strings.Fields(cmd)
+	// Sub-token split (spaces, hyphens, underscores, slashes): a capability
+	// word buried in a hyphenated leaf (repos-list-for-authenticated) must be
+	// matchable by the words a human asks with, or every command in a group
+	// ties on the group token alone and index order decides the answer.
+	cmdTokens := whichSubTokens(cmd)
 	desc := strings.ToLower(e.Description)
+	descTokens := strings.Fields(desc)
 	group := strings.ToLower(e.Group)
 
 	// Exact token match on the command path (any token).
 	for _, qt := range qTokens {
 		for _, ct := range cmdTokens {
-			if qt == ct {
+			if whichTokenMatch(qt, ct) {
 				score += 3
 				break
 			}
@@ -339,6 +132,23 @@ func whichScoreEntry(e whichEntry, query string, qTokens []string) int {
 	if strings.Contains(desc, query) {
 		score += 2
 	}
+	// Per-token description match, CAPPED: natural-language requests often say
+	// "top coins by market cap" and the endpoint doc uses the same words - but
+	// uncapped description credit lets long token-soup descriptions outrank the
+	// precise command path, so the credit saturates at 3.
+	descCredit := 0
+	for _, qt := range qTokens {
+		for _, dt := range descTokens {
+			if whichTokenMatch(qt, dt) {
+				descCredit++
+				break
+			}
+		}
+		if descCredit == 3 {
+			break
+		}
+	}
+	score += descCredit
 	// Group tag match.
 	if group != "" {
 		for _, qt := range qTokens {
@@ -348,7 +158,121 @@ func whichScoreEntry(e whichEntry, query string, qTokens []string) int {
 			}
 		}
 	}
+	// Possessive aliasing: "my/mine/me/current" in a request is API-speak for
+	// the authenticated caller; commands scoped to the authenticated user must
+	// outrank generic listings for possessive asks.
+	possessive := false
+	for _, qt := range qTokens {
+		switch qt {
+		case "my", "mine", "me", "current":
+			possessive = true
+		}
+	}
+	if possessive {
+		for _, ct := range cmdTokens {
+			if ct == "authenticated" || ct == "me" {
+				score += 3
+				break
+			}
+		}
+	}
+	// Read-intent default: penalize write-verb commands when the request never
+	// asked for a write, so neutral asks can never rank a destructive command
+	// first on a tie.
+	if score > 0 {
+		queryWrite := false
+		for _, qt := range qTokens {
+			if whichWriteVerbs[qt] {
+				queryWrite = true
+				break
+			}
+		}
+		if !queryWrite {
+			for _, ct := range cmdTokens {
+				if whichWriteVerbs[ct] {
+					score -= 2
+					break
+				}
+			}
+		}
+	}
+	// Specificity: a command leaf carrying capability sub-tokens the request never
+	// used is a variant, not the canonical answer ("activity-list-repos-
+	// starred-by-authenticated" for a repositories ask). Parent resource tokens
+	// are excluded so a valid nested command is not erased by its path.
+	if score > 0 && len(qTokens) > 1 {
+		unmatched := 0
+		commandParts := strings.Fields(cmd)
+		leafTokens := whichSubTokens(commandParts[len(commandParts)-1])
+		for _, ct := range leafTokens {
+			hit := false
+			for _, qt := range qTokens {
+				if whichTokenMatch(qt, ct) {
+					hit = true
+					break
+				}
+			}
+			if !hit {
+				unmatched++
+			}
+		}
+		if unmatched > 3 {
+			unmatched = 3
+		}
+		score -= unmatched
+	}
 	return score
+}
+
+func whichTokenMatch(a, b string) bool {
+	a = strings.Trim(strings.ToLower(a), ".,:;!?()[]{}\"'")
+	b = strings.Trim(strings.ToLower(b), ".,:;!?()[]{}\"'")
+	if a == "" || b == "" {
+		return false
+	}
+	if a == b {
+		return true
+	}
+	if whichSingular(a) == whichSingular(b) {
+		return true
+	}
+	return whichTokenAliases[a] != "" && whichTokenAliases[a] == whichTokenAliases[b]
+}
+
+func whichSubTokens(cmd string) []string {
+	return strings.FieldsFunc(cmd, func(r rune) bool {
+		return r == ' ' || r == '-' || r == '_' || r == '/'
+	})
+}
+
+// The closed API-verb set for write-shaped commands. A request that never
+// asked for a write must not tie-break into a destructive command.
+var whichWriteVerbs = map[string]bool{
+	"delete": true, "remove": true, "update": true, "create": true, "set": true,
+	"add": true, "replace": true, "rename": true, "transfer": true, "merge": true,
+	"lock": true, "unlock": true, "star": true, "unstar": true, "follow": true,
+	"unfollow": true, "block": true, "unblock": true, "mute": true, "archive": true,
+	"unarchive": true, "cancel": true, "send": true, "upload": true, "subscribe": true,
+	"unsubscribe": true, "dismiss": true, "approve": true, "decline": true,
+	"post": true, "put": true, "write": true, "edit": true, "modify": true,
+	"publish": true, "share": true, "comment": true, "grant": true, "revoke": true,
+}
+
+var whichTokenAliases = map[string]string{
+	"repo": "repository", "repos": "repository", "repository": "repository", "repositories": "repository",
+}
+
+func whichSingular(s string) string {
+	if len(s) > 3 && strings.HasSuffix(s, "ies") {
+		return strings.TrimSuffix(s, "ies") + "y"
+	}
+	if len(s) > 3 && strings.HasSuffix(s, "es") {
+		return strings.TrimSuffix(s, "es")
+	}
+	if len(s) > 2 && strings.HasSuffix(s, "s") {
+		return strings.TrimSuffix(s, "s")
+	}
+	return s
 }
 
 func newWhichCmd(flags *rootFlags) *cobra.Command {

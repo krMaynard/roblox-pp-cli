@@ -19,14 +19,13 @@ func newUserListCmd(flags *rootFlags) *cobra.Command {
 		Example:     "  roblox-pp-cli user list",
 		Annotations: map[string]string{"pp:endpoint": "user.list", "pp:method": "GET", "pp:path": "https://friends.roblox.com/v1/user/friend-requests/count", "mcp:read-only": "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			path := "https://friends.roblox.com/v1/user/friend-requests/count"
 			c, err := flags.newClient()
 			if err != nil {
 				return err
 			}
-
-			path := "https://friends.roblox.com/v1/user/friend-requests/count"
 			params := map[string]string{}
-			data, prov, err := resolveReadWithStrategy(cmd.Context(), c, flags, "auto", "user", true, path, params, nil, cmd.ErrOrStderr())
+			data, prov, err := resolveReadWithStrategyAndResponsePath(cmd.Context(), c, flags, "auto", "user", true, path, params, nil, "", cmd.ErrOrStderr())
 			if err != nil {
 				return classifyAPIError(err, flags)
 			}
@@ -71,7 +70,7 @@ func newUserListCmd(flags *rootFlags) *cobra.Command {
 					return nil
 				}
 			}
-			return printOutputWithFlags(cmd.OutOrStdout(), data, flags)
+			return printOutputWithFlagsMeta(cmd.OutOrStdout(), data, flags, map[string]any{"source": "live"})
 		},
 	}
 

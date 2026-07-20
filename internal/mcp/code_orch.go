@@ -24,6 +24,7 @@ import (
 
 	mcplib "github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+	"roblox-pp-cli/internal/mcp/bound"
 )
 
 // RegisterCodeOrchestrationTools registers the two agent-facing tools that
@@ -84,8 +85,11 @@ type codeOrchEndpoint struct {
 }
 
 type codeOrchParamBinding struct {
-	PublicName string
-	WireName   string
+	PublicName   string
+	WireName     string
+	QueryArray   bool
+	QueryStyle   string
+	QueryExplode bool
 }
 
 // codeOrchEndpoints is the generator-populated registry covering every
@@ -129,7 +133,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Thumbnails assets.",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "assetIds", WireName: "assetIds"}, {PublicName: "returnPolicy", WireName: "returnPolicy"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "assetIds", WireName: "assetIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "returnPolicy", WireName: "returnPolicy"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
 		keywords:       codeOrchKeywords("assets", "list", "Thumbnails assets.", "https://thumbnails.roblox.com/v1/assets"),
 	},
 	{
@@ -239,7 +243,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets a list of outfits for the specified user.",
 		Positional:     []string{"userId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "paginationToken", WireName: "paginationToken"}, {PublicName: "outfitType", WireName: "outfitType"}, {PublicName: "page", WireName: "page"}, {PublicName: "itemsPerPage", WireName: "itemsPerPage"}, {PublicName: "isEditable", WireName: "isEditable"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "paginationToken", WireName: "paginationToken"}, {PublicName: "outfitType", WireName: "outfitType"}, {PublicName: "itemsPerPage", WireName: "itemsPerPage"}, {PublicName: "isEditable", WireName: "isEditable"}},
 		keywords:       codeOrchKeywords("avatar-2", "get-users", "Gets a list of outfits for the specified user.", "https://avatar.roblox.com/v2/avatar/users/{userId}/outfits"),
 	},
 	{
@@ -309,7 +313,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Deprecated, user v2. Gets a list of outfits for the specified user.",
 		Positional:     []string{"userId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "outfitType", WireName: "outfitType"}, {PublicName: "page", WireName: "page"}, {PublicName: "itemsPerPage", WireName: "itemsPerPage"}, {PublicName: "isEditable", WireName: "isEditable"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "outfitType", WireName: "outfitType"}, {PublicName: "itemsPerPage", WireName: "itemsPerPage"}, {PublicName: "isEditable", WireName: "isEditable"}},
 		keywords:       codeOrchKeywords("avatar-users", "get", "Deprecated, user v2. Gets a list of outfits for the specified user.", "https://avatar.roblox.com/v1/users/{userId}/outfits"),
 	},
 	{
@@ -319,7 +323,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Thumbnails badge icons.",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "badgeIds", WireName: "badgeIds"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "badgeIds", WireName: "badgeIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
 		keywords:       codeOrchKeywords("badges", "list", "Thumbnails badge icons.", "https://thumbnails.roblox.com/v1/badges/icons"),
 	},
 	{
@@ -379,7 +383,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets a list of badges a user has been awarded.",
 		Positional:     []string{"userId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("badges-users", "get", "Gets a list of badges a user has been awarded.", "https://badges.roblox.com/v1/users/{userId}/badges"),
 	},
 	{
@@ -389,7 +393,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets timestamps for when badges were awarded to a user.",
 		Positional:     []string{"userId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "badgeIds", WireName: "badgeIds"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "badgeIds", WireName: "badgeIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}},
 		keywords:       codeOrchKeywords("badges-users", "get-users", "Gets timestamps for when badges were awarded to a user.", "https://badges.roblox.com/v1/users/{userId}/badges/awarded-dates"),
 	},
 	{
@@ -440,7 +444,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Get bundle thumbnails for the given CSV of bundle ids",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "bundleIds", WireName: "bundleIds"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "bundleIds", WireName: "bundleIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
 		keywords:       codeOrchKeywords("bundles", "list", "Get bundle thumbnails for the given CSV of bundle ids", "https://thumbnails.roblox.com/v1/bundles/thumbnails"),
 	},
 	{
@@ -460,7 +464,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Lists the bundles a particular asset belongs to. Use the Id of the last bundle in the response to get the next page.",
 		Positional:     []string{"assetId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("catalog-assets", "get", "Lists the bundles a particular asset belongs to. Use the Id of the last bundle in the response to get the next page.", "https://catalog.roblox.com/v1/assets/{assetId}/bundles"),
 	},
 	{
@@ -470,7 +474,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Returns details about the given bundleIds.",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "bundleIds", WireName: "bundleIds"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "bundleIds", WireName: "bundleIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}},
 		keywords:       codeOrchKeywords("catalog-bundles", "list", "Returns details about the given bundleIds.", "https://catalog.roblox.com/v1/bundles/details"),
 	},
 	{
@@ -500,7 +504,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "This endpoint is for search by item type ids.",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "Taxonomy", WireName: "Taxonomy"}, {PublicName: "AssetTypeIds", WireName: "AssetTypeIds"}, {PublicName: "BundleTypeIds", WireName: "BundleTypeIds"}, {PublicName: "CategoryFilter", WireName: "CategoryFilter"}, {PublicName: "SortAggregation", WireName: "SortAggregation"}, {PublicName: "SortType", WireName: "SortType"}, {PublicName: "CreatorType", WireName: "CreatorType"}, {PublicName: "CreatorTargetId", WireName: "CreatorTargetId"}, {PublicName: "CreatorName", WireName: "CreatorName"}, {PublicName: "MaxPrice", WireName: "MaxPrice"}, {PublicName: "MinPrice", WireName: "MinPrice"}, {PublicName: "Keyword", WireName: "Keyword"}, {PublicName: "IncludeNotForSale", WireName: "IncludeNotForSale"}, {PublicName: "TriggeredByTopicDiscovery", WireName: "TriggeredByTopicDiscovery"}, {PublicName: "SalesTypeFilter", WireName: "SalesTypeFilter"}, {PublicName: "Topics", WireName: "Topics"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "Taxonomy", WireName: "Taxonomy"}, {PublicName: "AssetTypeIds", WireName: "AssetTypeIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "BundleTypeIds", WireName: "BundleTypeIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "CategoryFilter", WireName: "CategoryFilter"}, {PublicName: "SortAggregation", WireName: "SortAggregation"}, {PublicName: "SortType", WireName: "SortType"}, {PublicName: "CreatorType", WireName: "CreatorType"}, {PublicName: "CreatorTargetId", WireName: "CreatorTargetId"}, {PublicName: "CreatorName", WireName: "CreatorName"}, {PublicName: "MaxPrice", WireName: "MaxPrice"}, {PublicName: "MinPrice", WireName: "MinPrice"}, {PublicName: "Keyword", WireName: "Keyword"}, {PublicName: "IncludeNotForSale", WireName: "IncludeNotForSale"}, {PublicName: "TriggeredByTopicDiscovery", WireName: "TriggeredByTopicDiscovery"}, {PublicName: "SalesTypeFilter", WireName: "SalesTypeFilter"}, {PublicName: "Topics", WireName: "Topics"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("catalog-search", "list", "This endpoint is for search by item type ids.", "https://catalog.roblox.com/v2/search/items/details"),
 	},
 	{
@@ -510,7 +514,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Lists the bundles owned by a given user.",
 		Positional:     []string{"userId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "cursor", WireName: "cursor"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("catalog-users", "get", "Lists the bundles owned by a given user.", "https://catalog.roblox.com/v1/users/{userId}/bundles"),
 	},
 	{
@@ -520,7 +524,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Get users",
 		Positional:     []string{"userId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "cursor", WireName: "cursor"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("catalog-users", "get-users", "Get users", "https://catalog.roblox.com/v1/users/{userId}/bundles/{bundleType}"),
 	},
 	{
@@ -540,7 +544,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets a list of owners of a collectible item.",
 		Positional:     []string{"collectibleItemId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("collectible-items", "get", "Gets a list of owners of a collectible item.", "https://inventory.roblox.com/v2/collectible-items/{collectibleItemId}/owners"),
 	},
 	{
@@ -590,7 +594,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Thumbnails developer product icons.",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "developerProductIds", WireName: "developerProductIds"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "developerProductIds", WireName: "developerProductIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
 		keywords:       codeOrchKeywords("developer-products", "list", "Thumbnails developer product icons.", "https://thumbnails.roblox.com/v1/developer-products/icons"),
 	},
 	{
@@ -700,7 +704,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Lists the marketplace assets favorited by a given user with the given assetTypeId.",
 		Positional:     []string{"userId", "assetTypeId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("favorites", "get-users-3", "Lists the marketplace assets favorited by a given user with the given assetTypeId.", "https://catalog.roblox.com/v1/favorites/users/{userId}/favorites/{assetTypeId}/assets"),
 	},
 	{
@@ -710,7 +714,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Lists the bundles favorited by a given user with the given bundle subtypeId.",
 		Positional:     []string{"userId", "subtypeId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "itemsPerPage", WireName: "itemsPerPage"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "isPrevious", WireName: "isPrevious"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "itemsPerPage", WireName: "itemsPerPage"}, {PublicName: "isPrevious", WireName: "isPrevious"}},
 		keywords:       codeOrchKeywords("favorites", "get-users-4", "Lists the bundles favorited by a given user with the given bundle subtypeId.", "https://catalog.roblox.com/v1/favorites/users/{userId}/favorites/{subtypeId}/bundles"),
 	},
 	{
@@ -760,7 +764,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Get all users that follow user with targetUserId in page response format",
 		Positional:     []string{"targetUserId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("friends-users", "get", "Get all users that follow user with targetUserId in page response format", "https://friends.roblox.com/v1/users/{targetUserId}/followers"),
 	},
 	{
@@ -780,7 +784,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Get all users that user with targetUserId is following in page response format",
 		Positional:     []string{"targetUserId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("friends-users", "get", "Get all users that user with targetUserId is following in page response format", "https://friends.roblox.com/v1/users/{targetUserId}/followings"),
 	},
 	{
@@ -820,7 +824,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Get a paginated list of all friends for the specified user.",
 		Positional:     []string{"userId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "userSort", WireName: "userSort"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "findFriendsType", WireName: "findFriendsType"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "userSort", WireName: "userSort"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "findFriendsType", WireName: "findFriendsType"}},
 		keywords:       codeOrchKeywords("friends-users", "get-users-2", "Get a paginated list of all friends for the specified user.", "https://friends.roblox.com/v1/users/{userId}/friends/find"),
 	},
 	{
@@ -850,7 +854,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Search for friends by name using a text query.",
 		Positional:     []string{"userId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "query", WireName: "query"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "limit", WireName: "limit"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "query", WireName: "query"}, {PublicName: "limit", WireName: "limit"}},
 		keywords:       codeOrchKeywords("friends-users", "get-users-5", "Search for friends by name using a text query.", "https://friends.roblox.com/v1/users/{userId}/friends/search"),
 	},
 	{
@@ -860,7 +864,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets a list of friend statuses of specified users against the specified user.",
 		Positional:     []string{"userId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "userIds", WireName: "userIds"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "userIds", WireName: "userIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}},
 		keywords:       codeOrchKeywords("friends-users", "get-users-6", "Gets a list of friend statuses of specified users against the specified user.", "https://friends.roblox.com/v1/users/{userId}/friends/statuses"),
 	},
 	{
@@ -890,7 +894,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Thumbnails game pass icons.",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "gamePassIds", WireName: "gamePassIds"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "gamePassIds", WireName: "gamePassIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
 		keywords:       codeOrchKeywords("game-passes", "list", "Thumbnails game pass icons.", "https://thumbnails.roblox.com/v1/game-passes"),
 	},
 	{
@@ -920,7 +924,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets a list of games' detail",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "universeIds", WireName: "universeIds"}, {PublicName: "fields", WireName: "fields"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "universeIds", WireName: "universeIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "fields", WireName: "fields"}},
 		keywords:       codeOrchKeywords("games", "list", "Gets a list of games' detail", "https://games.roblox.com/v1/games"),
 	},
 	{
@@ -930,7 +934,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets a list of games' product info, used to purchase a game",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "universeIds", WireName: "universeIds"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "universeIds", WireName: "universeIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}},
 		keywords:       codeOrchKeywords("games", "list-gamesproductinfo", "Gets a list of games' product info, used to purchase a game", "https://games.roblox.com/v1/games/games-product-info"),
 	},
 	{
@@ -940,7 +944,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Get place details",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "placeIds", WireName: "placeIds"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "placeIds", WireName: "placeIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}},
 		keywords:       codeOrchKeywords("games", "list-multigetplacedetails", "Get place details", "https://games.roblox.com/v1/games/multiget-place-details"),
 	},
 	{
@@ -950,7 +954,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets a list of universe playability statuses for the authenticated user",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "universeIds", WireName: "universeIds"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "universeIds", WireName: "universeIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}},
 		keywords:       codeOrchKeywords("games", "list-multigetplayabilitystatus", "Gets a list of universe playability statuses for the authenticated user", "https://games.roblox.com/v1/games/multiget-playability-status"),
 	},
 	{
@@ -1000,7 +1004,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Get the game server list",
 		Positional:     []string{"placeId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "sortOrder", WireName: "sortOrder"}, {PublicName: "excludeFullGames", WireName: "excludeFullGames"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "sortOrder", WireName: "sortOrder"}, {PublicName: "excludeFullGames", WireName: "excludeFullGames"}, {PublicName: "limit", WireName: "limit"}},
 		keywords:       codeOrchKeywords("games", "get", "Get the game server list", "https://games.roblox.com/v1/games/{placeId}/servers/{serverType}"),
 	},
 	{
@@ -1020,7 +1024,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets users favorite games.",
 		Positional:     []string{"userId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "accessFilter", WireName: "accessFilter"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "accessFilter", WireName: "accessFilter"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("games-users", "get", "Gets users favorite games.", "https://games.roblox.com/v2/users/{userId}/favorite/games"),
 	},
 	{
@@ -1030,7 +1034,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets games created by the specified user.",
 		Positional:     []string{"userId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "accessFilter", WireName: "accessFilter"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "accessFilter", WireName: "accessFilter"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("games-users", "get", "Gets games created by the specified user.", "https://games.roblox.com/v2/users/{userId}/games"),
 	},
 	{
@@ -1060,7 +1064,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Fetches thumbnail URLs for a list of groups. Ids that do not correspond to groups will be filtered out.",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "groupIds", WireName: "groupIds"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "groupIds", WireName: "groupIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
 		keywords:       codeOrchKeywords("groups", "list", "Fetches thumbnail URLs for a list of groups. Ids that do not correspond to groups will be filtered out.", "https://thumbnails.roblox.com/v1/groups/icons"),
 	},
 	{
@@ -1120,7 +1124,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Search for groups by keyword.",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "keyword", WireName: "keyword"}, {PublicName: "prioritizeExactMatch", WireName: "prioritizeExactMatch"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "keyword", WireName: "keyword"}, {PublicName: "prioritizeExactMatch", WireName: "prioritizeExactMatch"}, {PublicName: "limit", WireName: "limit"}},
 		keywords:       codeOrchKeywords("groups-2", "list-search", "Search for groups by keyword.", "https://groups.roblox.com/v1/groups/search"),
 	},
 	{
@@ -1160,7 +1164,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets the Group's audit log",
 		Positional:     []string{"groupId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "actionType", WireName: "actionType"}, {PublicName: "userId", WireName: "userId"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "actionType", WireName: "actionType"}, {PublicName: "userId", WireName: "userId"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("groups-2", "get", "Gets the Group's audit log", "https://groups.roblox.com/v1/groups/{groupId}/audit-log"),
 	},
 	{
@@ -1190,7 +1194,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets the bans for the group",
 		Positional:     []string{"groupId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("groups-2", "get", "Gets the bans for the group", "https://groups.roblox.com/v1/groups/{groupId}/bans"),
 	},
 	{
@@ -1230,7 +1234,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Retrieves a paginated list of blocked keywords for a specific Group.",
 		Positional:     []string{"groupId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("groups-2", "get", "Retrieves a paginated list of blocked keywords for a specific Group.", "https://groups.roblox.com/v1/groups/{groupId}/blocked-keywords"),
 	},
 	{
@@ -1380,7 +1384,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets a page of Group Join Requests for a group.",
 		Positional:     []string{"groupId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("groups-2", "get", "Gets a page of Group Join Requests for a group.", "https://groups.roblox.com/v1/groups/{groupId}/join-requests"),
 	},
 	{
@@ -1420,7 +1424,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets the Group's name change history.",
 		Positional:     []string{"groupId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("groups-2", "get", "Gets the Group's name change history.", "https://groups.roblox.com/v1/groups/{groupId}/name-history"),
 	},
 	{
@@ -1600,7 +1604,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets a list of users in a group for a specific roleset.",
 		Positional:     []string{"groupId", "roleSetId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("groups-2", "get-groups-4", "Gets a list of users in a group for a specific roleset.", "https://groups.roblox.com/v1/groups/{groupId}/roles/{roleSetId}/users"),
 	},
 	{
@@ -1740,7 +1744,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets a list of users in a group.",
 		Positional:     []string{"groupId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("groups-2", "get", "Gets a list of users in a group.", "https://groups.roblox.com/v1/groups/{groupId}/users"),
 	},
 	{
@@ -1840,7 +1844,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets a list of owners of an asset.",
 		Positional:     []string{"assetId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("inventory-assets", "get", "Gets a list of owners of an asset.", "https://inventory.roblox.com/v2/assets/{assetId}/owners"),
 	},
 	{
@@ -1850,7 +1854,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets all collectible assets owned by the specified user.",
 		Positional:     []string{"userId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "assetType", WireName: "assetType"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "assetType", WireName: "assetType"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("inventory-users", "get", "Gets all collectible assets owned by the specified user.", "https://inventory.roblox.com/v1/users/{userId}/assets/collectibles"),
 	},
 	{
@@ -1910,7 +1914,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets Created, MyGames, or OtherGames places inventory for a user",
 		Positional:     []string{"userId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "placesTab", WireName: "placesTab"}, {PublicName: "itemsPerPage", WireName: "itemsPerPage"}, {PublicName: "cursor", WireName: "cursor"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "placesTab", WireName: "placesTab"}, {PublicName: "itemsPerPage", WireName: "itemsPerPage"}},
 		keywords:       codeOrchKeywords("inventory-users", "get", "Gets Created, MyGames, or OtherGames places inventory for a user", "https://inventory.roblox.com/v1/users/{userId}/places/inventory"),
 	},
 	{
@@ -1920,7 +1924,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Get user's inventory by multiple Roblox.Platform.Assets.AssetType.",
 		Positional:     []string{"userId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "assetTypes", WireName: "assetTypes"}, {PublicName: "filterDisapprovedAssets", WireName: "filterDisapprovedAssets"}, {PublicName: "showApprovedOnly", WireName: "showApprovedOnly"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "assetTypes", WireName: "assetTypes", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "filterDisapprovedAssets", WireName: "filterDisapprovedAssets"}, {PublicName: "showApprovedOnly", WireName: "showApprovedOnly"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("inventory-users-2", "get", "Get user's inventory by multiple Roblox.Platform.Assets.AssetType.", "https://inventory.roblox.com/v2/users/{userId}/inventory"),
 	},
 	{
@@ -1930,7 +1934,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets user's inventory based on specific asset type",
 		Positional:     []string{"userId", "assetTypeId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("inventory-users-2", "get-users", "Gets user's inventory based on specific asset type", "https://inventory.roblox.com/v2/users/{userId}/inventory/{assetTypeId}"),
 	},
 	{
@@ -1980,7 +1984,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Get all users that friend requests with targetUserId using exclusive start paging",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sessionId", WireName: "sessionId"}, {PublicName: "friendRequestSort", WireName: "friendRequestSort"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sessionId", WireName: "sessionId"}, {PublicName: "friendRequestSort", WireName: "friendRequestSort"}},
 		keywords:       codeOrchKeywords("my", "list-friends", "Get all users that friend requests with targetUserId using exclusive start paging", "https://friends.roblox.com/v1/my/friends/requests"),
 	},
 	{
@@ -2010,7 +2014,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Get all incoming trusted friend requests using exclusive start paging.",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("my", "list-trustedfriends-2", "Get all incoming trusted friend requests using exclusive start paging.", "https://friends.roblox.com/v1/my/trusted-friends/requests"),
 	},
 	{
@@ -2050,7 +2054,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Fetches game icon URLs for a list of places. Ids that do not correspond to a valid place will be filtered out.",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "placeIds", WireName: "placeIds"}, {PublicName: "returnPolicy", WireName: "returnPolicy"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "placeIds", WireName: "placeIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "returnPolicy", WireName: "returnPolicy"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
 		keywords:       codeOrchKeywords("places", "list", "Fetches game icon URLs for a list of places. Ids that do not correspond to a valid place will be filtered out.", "https://thumbnails.roblox.com/v1/places/gameicons"),
 	},
 	{
@@ -2070,7 +2074,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets the Roles by their ids.",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "ids", WireName: "ids"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "ids", WireName: "ids", QueryArray: true, QueryStyle: "form", QueryExplode: true}},
 		keywords:       codeOrchKeywords("roles", "list", "Gets the Roles by their ids.", "https://groups.roblox.com/v1/roles"),
 	},
 	{
@@ -2090,7 +2094,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Fetches game icon URLs for a list of universes' root places.",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "universeIds", WireName: "universeIds"}, {PublicName: "returnPolicy", WireName: "returnPolicy"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "universeIds", WireName: "universeIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "returnPolicy", WireName: "returnPolicy"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
 		keywords:       codeOrchKeywords("thumbnails-games", "list", "Fetches game icon URLs for a list of universes' root places.", "https://thumbnails.roblox.com/v1/games/icons"),
 	},
 	{
@@ -2100,7 +2104,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Fetch game thumbnail URLs for a list of universe IDs.",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "universeIds", WireName: "universeIds"}, {PublicName: "countPerUniverse", WireName: "countPerUniverse"}, {PublicName: "defaults", WireName: "defaults"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "universeIds", WireName: "universeIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "countPerUniverse", WireName: "countPerUniverse"}, {PublicName: "defaults", WireName: "defaults"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
 		keywords:       codeOrchKeywords("thumbnails-games", "list-multiget", "Fetch game thumbnail URLs for a list of universe IDs.", "https://thumbnails.roblox.com/v1/games/multiget/thumbnails"),
 	},
 	{
@@ -2110,7 +2114,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Fetches game thumbnail URLs for a list of universes' thumbnail ids.",
 		Positional:     []string{"universeId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "thumbnailIds", WireName: "thumbnailIds"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "thumbnailIds", WireName: "thumbnailIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
 		keywords:       codeOrchKeywords("thumbnails-games", "get", "Fetches game thumbnail URLs for a list of universes' thumbnail ids.", "https://thumbnails.roblox.com/v1/games/{universeId}/thumbnails"),
 	},
 	{
@@ -2120,7 +2124,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Get Avatar Full body shots for the given CSV of userIds",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "userIds", WireName: "userIds"}, {PublicName: "includeBackground", WireName: "includeBackground"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "userIds", WireName: "userIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "includeBackground", WireName: "includeBackground"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
 		keywords:       codeOrchKeywords("thumbnails-users", "list", "Get Avatar Full body shots for the given CSV of userIds", "https://thumbnails.roblox.com/v1/users/avatar"),
 	},
 	{
@@ -2140,7 +2144,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Get Avatar Busts for the given CSV of userIds",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "userIds", WireName: "userIds"}, {PublicName: "includeBackground", WireName: "includeBackground"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "userIds", WireName: "userIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "includeBackground", WireName: "includeBackground"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
 		keywords:       codeOrchKeywords("thumbnails-users", "list-avatarbust", "Get Avatar Busts for the given CSV of userIds", "https://thumbnails.roblox.com/v1/users/avatar-bust"),
 	},
 	{
@@ -2150,7 +2154,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Get Avatar Headshots for the given CSV of userIds",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "userIds", WireName: "userIds"}, {PublicName: "includeBackground", WireName: "includeBackground"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "userIds", WireName: "userIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "includeBackground", WireName: "includeBackground"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
 		keywords:       codeOrchKeywords("thumbnails-users", "list-avatarheadshot", "Get Avatar Headshots for the given CSV of userIds", "https://thumbnails.roblox.com/v1/users/avatar-headshot"),
 	},
 	{
@@ -2170,7 +2174,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Get outfits for the given CSV of userOutfitIds",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "userOutfitIds", WireName: "userOutfitIds"}, {PublicName: "includeBackground", WireName: "includeBackground"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "userOutfitIds", WireName: "userOutfitIds", QueryArray: true, QueryStyle: "form", QueryExplode: true}, {PublicName: "includeBackground", WireName: "includeBackground"}, {PublicName: "size", WireName: "size"}, {PublicName: "format", WireName: "format"}, {PublicName: "isCircular", WireName: "isCircular"}},
 		keywords:       codeOrchKeywords("thumbnails-users", "list-outfits", "Get outfits for the given CSV of userOutfitIds", "https://thumbnails.roblox.com/v1/users/outfits"),
 	},
 	{
@@ -2200,7 +2204,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Gets badges by their awarding game.",
 		Positional:     []string{"universeId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "sortBy", WireName: "sortBy"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "sortBy", WireName: "sortBy"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("universes", "get", "Gets badges by their awarding game.", "https://badges.roblox.com/v1/universes/{universeId}/badges"),
 	},
 	{
@@ -2330,7 +2334,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Searches for users by keyword.",
 		Positional:     []string{},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "keyword", WireName: "keyword"}, {PublicName: "sessionId", WireName: "sessionId"}, {PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "keyword", WireName: "keyword"}, {PublicName: "sessionId", WireName: "sessionId"}, {PublicName: "limit", WireName: "limit"}},
 		keywords:       codeOrchKeywords("users", "list-search", "Searches for users by keyword.", "/v1/users/search"),
 	},
 	{
@@ -2360,7 +2364,7 @@ var codeOrchEndpoints = []codeOrchEndpoint{
 		Summary:        "Retrieves the username history for a particular user.",
 		Positional:     []string{"userId"},
 		TemplateParams: []codeOrchParamBinding{},
-		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "cursor", WireName: "cursor"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
+		QueryParams:    []codeOrchParamBinding{{PublicName: "limit", WireName: "limit"}, {PublicName: "sortOrder", WireName: "sortOrder"}},
 		keywords:       codeOrchKeywords("users", "get", "Retrieves the username history for a particular user.", "/v1/users/{userId}/username-history"),
 	},
 }
@@ -2451,8 +2455,11 @@ func handleCodeOrchSearch(ctx context.Context, req mcplib.CallToolRequest) (*mcp
 			"score":       r.score,
 		})
 	}
-	data, _ := json.Marshal(map[string]any{"count": len(out), "results": out})
-	return mcplib.NewToolResultText(string(data)), nil
+	text, err := bound.JSON(map[string]any{"count": len(out), "results": out})
+	if err != nil {
+		return mcplib.NewToolResultError(fmt.Sprintf("encoding search results: %v", err)), nil
+	}
+	return mcplib.NewToolResultText(text), nil
 }
 
 func handleCodeOrchExecute(ctx context.Context, req mcplib.CallToolRequest) (*mcplib.CallToolResult, error) {
@@ -2486,7 +2493,7 @@ func handleCodeOrchExecute(ctx context.Context, req mcplib.CallToolRequest) (*mc
 	path := ep.Path
 	for _, p := range ep.Positional {
 		if v, ok := params[p]; ok {
-			path = strings.ReplaceAll(path, "{"+p+"}", formatMCPParamValue(v))
+			path = strings.ReplaceAll(path, "{"+p+"}", mcpPathValue(v))
 			delete(params, p)
 		}
 	}
@@ -2496,6 +2503,7 @@ func handleCodeOrchExecute(ctx context.Context, req mcplib.CallToolRequest) (*mc
 	// remaining params used as the request body below.
 	query := map[string]string{}
 	if ep.Method == "GET" || ep.Method == "DELETE" {
+		path = codeOrchSplitQuery(path, ep.QueryParams, params)
 		for k, v := range params {
 			query[codeOrchWireQueryName(ep.QueryParams, k)] = formatMCPParamValue(v)
 		}
@@ -2505,13 +2513,7 @@ func handleCodeOrchExecute(ctx context.Context, req mcplib.CallToolRequest) (*mc
 		// PUT /ledger/voucher/{id}) wrongly lands in the JSON body and the
 		// API silently ignores it or rejects the request. The remaining
 		// params stay in the map for codeOrchWriteBody (the JSON body).
-		if enc := codeOrchSplitQuery(ep.QueryParams, params); enc != "" {
-			sep := "?"
-			if strings.Contains(path, "?") {
-				sep = "&"
-			}
-			path += sep + enc
-		}
+		path = codeOrchSplitQuery(path, ep.QueryParams, params)
 	}
 
 	hdrs := ep.HeaderOverrides
@@ -2562,7 +2564,7 @@ func handleCodeOrchExecute(ctx context.Context, req mcplib.CallToolRequest) (*mc
 	if err != nil {
 		return mcplib.NewToolResultError(err.Error()), nil
 	}
-	return mcplib.NewToolResultText(string(data)), nil
+	return mcplib.NewToolResultText(bound.EndpointResponse(ep.Method, data)), nil
 }
 
 // codeOrchWriteBody returns the value handed to the client layer as the
@@ -2597,11 +2599,11 @@ func codeOrchArrayBody(params map[string]any) any {
 }
 
 // codeOrchSplitQuery removes spec-declared in:query params from params and
-// returns them URL-encoded for appending to the request path. The remaining
+// appends them URL-encoded to the request path. The remaining
 // entries stay in the map for codeOrchWriteBody (the JSON body), so a write
 // method's query parameters never get buried in the body. Mutates params by
 // design (deletes the consumed query keys).
-func codeOrchSplitQuery(queryParams []codeOrchParamBinding, params map[string]any) string {
+func codeOrchSplitQuery(path string, queryParams []codeOrchParamBinding, params map[string]any) string {
 	uv := neturl.Values{}
 	for _, q := range queryParams {
 		for _, key := range []string{q.PublicName, q.WireName} {
@@ -2609,13 +2611,24 @@ func codeOrchSplitQuery(queryParams []codeOrchParamBinding, params map[string]an
 				continue
 			}
 			if v, ok := params[key]; ok {
-				uv.Set(q.WireName, formatMCPParamValue(v))
+				if q.QueryArray {
+					path = appendMCPArrayQueryParam(path, q.WireName, v, q.QueryStyle, q.QueryExplode)
+				} else {
+					uv.Set(q.WireName, formatMCPParamValue(v))
+				}
 				delete(params, key)
 				break
 			}
 		}
 	}
-	return uv.Encode()
+	if enc := uv.Encode(); enc != "" {
+		sep := "?"
+		if strings.Contains(path, "?") {
+			sep = "&"
+		}
+		path += sep + enc
+	}
+	return path
 }
 
 func codeOrchWireQueryName(queryParams []codeOrchParamBinding, name string) string {
